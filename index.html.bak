@@ -1,0 +1,4488 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CANFLIX — ระบบจำลอง ECU รถยนต์ผ่าน CAN Bus และหน้าปัดวิเคราะห์เรียลไทม์</title>
+<style>
+  :root {
+    --nf-bg: #141414;
+    --nf-surface: #181818;
+    --nf-card: #202020;
+    --nf-card-hover: #2a2a2a;
+    --nf-red: #E50914;
+    --nf-red-hover: #f6121d;
+    --nf-border: #2f2f2f;
+    --nf-text: #ffffff;
+    --nf-text-sub: #b3b3b3;
+    --nf-text-muted: #808080;
+    --accent-cyan: #22d3ee;
+    --accent-green: #46d369;
+    --accent-amber: #f59e0b;
+    --accent-orange: #f97316;
+    --accent-blue: #3b82f6;
+    --font-sans: "Segoe UI", "Noto Sans Thai", "Sarabun", Tahoma, -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-mono: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--nf-bg);
+    color: var(--nf-text);
+    font-family: var(--font-sans);
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+
+  body.modal-open {
+    overflow: hidden;
+  }
+
+  /* ===== 1. TOP NAVIGATION BAR (NETFLIX STYLE) ===== */
+  .nf-nav {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 3.5%;
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.88) 0%, rgba(20, 20, 20, 0.55) 75%, transparent 100%);
+    transition: background-color 0.25s ease;
+    gap: 1rem;
+  }
+
+  .nf-nav.scrolled {
+    background: rgba(20, 20, 20, 0.96);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(8px);
+  }
+
+  .nf-nav-left {
+    display: flex;
+    align-items: center;
+    gap: 1.8rem;
+    min-width: 0;
+  }
+
+  .nf-logo {
+    font-family: "Arial Black", "Impact", var(--font-sans);
+    font-size: 1.55rem;
+    font-weight: 900;
+    color: var(--nf-red);
+    letter-spacing: 0.08em;
+    text-decoration: none;
+    text-shadow: 0 2px 12px rgba(229, 9, 20, 0.45);
+    flex-shrink: 0;
+    cursor: pointer;
+  }
+
+  .nf-menu {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nf-menu::-webkit-scrollbar {
+    display: none;
+  }
+
+  .nf-menu button {
+    background: none;
+    border: none;
+    color: #e5e5e5;
+    font-family: var(--font-sans);
+    font-size: 0.86rem;
+    font-weight: 500;
+    cursor: pointer;
+    white-space: nowrap;
+    padding: 0.25rem 0;
+    transition: color 0.15s ease;
+  }
+
+  .nf-menu button:hover,
+  .nf-menu button.active {
+    color: #ffffff;
+    font-weight: 700;
+  }
+
+  .nf-nav-right {
+    display: flex;
+    align-items: center;
+    gap: 0.85rem;
+    flex-shrink: 0;
+  }
+
+  .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    padding: 0.28rem 0.65rem;
+    border-radius: 4px;
+    background: rgba(229, 9, 20, 0.18);
+    border: 1px solid rgba(229, 9, 20, 0.65);
+    color: #ffccd0;
+    letter-spacing: 0.04em;
+  }
+
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--nf-red);
+    box-shadow: 0 0 8px var(--nf-red);
+    animation: pulseLive 1.4s infinite;
+  }
+
+  @keyframes pulseLive {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.8); }
+  }
+
+  
+  .theme-toggle-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    font-weight: 700;
+    padding: 0.34rem 0.78rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease, transform 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .theme-toggle-btn:hover {
+    background: rgba(229, 9, 20, 0.24);
+    border-color: var(--nf-red);
+  }
+
+  .theme-toggle-btn:active {
+    transform: scale(0.97);
+  }
+
+  .theme-icon {
+    font-size: 0.92rem;
+    line-height: 1;
+  }
+
+  /* ===== LIGHT MODE OVERRIDES ===== */
+  body.light-theme {
+    --nf-bg: #f3f4f6;
+    --nf-surface: #ffffff;
+    --nf-card: #ffffff;
+    --nf-card-hover: #f8fafc;
+    --nf-border: #d1d5db;
+    --nf-text: #111827;
+    --nf-text-sub: #4b5563;
+    --nf-text-muted: #6b7280;
+    background-color: var(--nf-bg);
+    color: var(--nf-text);
+  }
+
+  body.light-theme .nf-nav {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(243, 244, 246, 0.85) 80%, transparent 100%);
+  }
+
+  body.light-theme .nf-nav.scrolled {
+    background: rgba(255, 255, 255, 0.97);
+    border-bottom: 1px solid #e5e7eb;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+  }
+
+  body.light-theme .nf-menu button {
+    color: #374151;
+  }
+
+  body.light-theme .nf-menu button:hover,
+  body.light-theme .nf-menu button.active {
+    color: var(--nf-red);
+  }
+
+  body.light-theme .theme-toggle-btn {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #111827;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+  }
+
+  body.light-theme .theme-toggle-btn:hover {
+    background: #fef2f2;
+    border-color: var(--nf-red);
+    color: var(--nf-red);
+  }
+
+  body.light-theme .hero-billboard {
+    background-color: #e5e7eb;
+  }
+
+  body.light-theme .hero-bg-art {
+    opacity: 0.25;
+  }
+
+  body.light-theme .hero-vignette {
+    background:
+      linear-gradient(90deg, rgba(243, 244, 246, 0.97) 0%, rgba(243, 244, 246, 0.86) 52%, rgba(243, 244, 246, 0.35) 100%),
+      linear-gradient(0deg, #f3f4f6 0%, rgba(243, 244, 246, 0.65) 28%, transparent 65%);
+  }
+
+  body.light-theme .hero-series-tag {
+    color: #4b5563;
+  }
+
+  body.light-theme .hero-title {
+    color: #111827;
+    text-shadow: none;
+  }
+
+  body.light-theme .hero-thai-sub {
+    color: #1f2937;
+  }
+
+  body.light-theme .hero-meta {
+    color: #374151;
+  }
+
+  body.light-theme .meta-match {
+    color: #15803d;
+  }
+
+  body.light-theme .meta-box {
+    border-color: #9ca3af;
+    color: #111827;
+    background: rgba(255, 255, 255, 0.7);
+  }
+
+  body.light-theme .hero-desc {
+    color: #374151;
+    text-shadow: none;
+  }
+
+  body.light-theme .nf-btn-white {
+    background: var(--nf-red);
+    color: #ffffff;
+  }
+
+  body.light-theme .nf-btn-white:hover {
+    background: var(--nf-red-hover);
+  }
+
+  body.light-theme .nf-btn-gray {
+    background: #1f2937;
+    color: #ffffff;
+  }
+
+  body.light-theme .nf-btn-gray:hover {
+    background: #374151;
+  }
+
+  body.light-theme .tech-chip {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #1f2937;
+  }
+
+  body.light-theme .row-title {
+    color: #111827;
+  }
+
+  body.light-theme .poster-row {
+    scrollbar-color: #cbd5e1 #f3f4f6;
+  }
+
+  body.light-theme .poster-row::-webkit-scrollbar-track {
+    background: #f3f4f6;
+  }
+
+  body.light-theme .poster-row::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+  }
+
+  body.light-theme .poster-card {
+    background: #ffffff;
+    border-color: #e5e7eb;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  }
+
+  body.light-theme .poster-card:hover {
+    box-shadow: 0 16px 32px rgba(0, 0, 0, 0.16);
+    border-color: var(--nf-red);
+  }
+
+  body.light-theme .poster-title {
+    color: #111827;
+  }
+
+  body.light-theme .poster-sub {
+    color: #4b5563;
+  }
+
+  body.light-theme footer {
+    border-top-color: #e5e7eb;
+    color: #6b7280;
+  }
+
+  body.light-theme .modal-backdrop {
+    background: rgba(15, 23, 42, 0.65);
+  }
+
+  body.light-theme .modal-dialog {
+    background: #ffffff;
+    border-color: #d1d5db;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
+  }
+
+  body.light-theme .modal-topbar {
+    background: #f9fafb;
+    border-bottom-color: #e5e7eb;
+  }
+
+  body.light-theme .modal-heading {
+    color: #111827;
+  }
+
+  body.light-theme .modal-close {
+    background: #ffffff;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+
+  body.light-theme .modal-close:hover {
+    background: var(--nf-red);
+    border-color: var(--nf-red);
+    color: #ffffff;
+  }
+
+  body.light-theme .metric-card,
+  body.light-theme .guide-card,
+  body.light-theme .gallery-card,
+  body.light-theme .roadmap-card {
+    background: #f9fafb;
+    border-color: #e5e7eb;
+  }
+
+  body.light-theme .metric-val,
+  body.light-theme .guide-card h3,
+  body.light-theme .gallery-caption,
+  body.light-theme .roadmap-card h3 {
+    color: #111827;
+  }
+
+  body.light-theme .guide-card code,
+  body.light-theme .roadmap-card code,
+  body.light-theme .bit-list code {
+    background: #e5e7eb;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+
+  body.light-theme .table-wrap {
+    background: #ffffff;
+    border-color: #d1d5db;
+  }
+
+  body.light-theme thead th {
+    background: #f3f4f6;
+    color: #111827;
+    border-bottom-color: #d1d5db;
+  }
+
+  body.light-theme tbody td {
+    border-bottom-color: #e5e7eb;
+    color: #374151;
+  }
+
+  body.light-theme .id-tx {
+    background: #ecfeff;
+    border-color: #06b6d4;
+    color: #0e7490;
+  }
+
+  body.light-theme .id-rx {
+    background: #fef2f2;
+    border-color: #ef4444;
+    color: #b91c1c;
+  }
+
+  body.light-theme .sim-box {
+    background: #f9fafb;
+    border-color: #d1d5db;
+  }
+
+  body.light-theme .sim-toolbar,
+  body.light-theme .control-deck,
+  body.light-theme .serial-bar {
+    background: #f3f4f6;
+    border-color: #d1d5db;
+  }
+
+  body.light-theme .ctrl-group {
+    background: #ffffff;
+    border-color: #d1d5db;
+  }
+
+  body.light-theme .ctrl-title {
+    color: #374151;
+  }
+
+  body.light-theme .btn {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #111827;
+  }
+
+  body.light-theme .btn:hover:not(:disabled) {
+    background: #e5e7eb;
+    border-color: #64748b;
+  }
+
+  body.light-theme .btn-start {
+    background: #dcfce7;
+    border-color: #16a34a;
+    color: #166534;
+  }
+
+  body.light-theme .btn-stop {
+    background: #fee2e2;
+    border-color: #dc2626;
+    color: #991b1b;
+  }
+
+  body.light-theme .btn-nf-red {
+    background: var(--nf-red);
+    border-color: var(--nf-red);
+    color: #ffffff;
+  }
+
+  body.light-theme .btn-active-cyan {
+    background: #cffafe;
+    border-color: #0891b2;
+    color: #155e75;
+  }
+
+  body.light-theme .btn-active-green {
+    background: #dcfce7;
+    border-color: #16a34a;
+    color: #166534;
+  }
+
+  body.light-theme .btn-active-amber {
+    background: #fef3c7;
+    border-color: #d97706;
+    color: #92400e;
+  }
+
+  body.light-theme .btn-active-red {
+    background: #fee2e2;
+    border-color: #dc2626;
+    color: #991b1b;
+  }
+
+  body.light-theme .sim-status-pill {
+    background: #ffffff;
+    border-color: #cbd5e1;
+    color: #4b5563;
+  }
+
+  body.light-theme .sim-status-pill.running {
+    background: #dcfce7;
+    border-color: #16a34a;
+    color: #166534;
+  }
+
+  body.light-theme .sim-status-pill.selftest {
+    background: #fef3c7;
+    border-color: #d97706;
+    color: #92400e;
+  }
+
+  body.light-theme .safety-box {
+    background: #fef2f2;
+    border-color: #fca5a5;
+    border-left-color: var(--nf-red);
+    color: #7f1d1d;
+  }
+
+  body.light-theme .safety-box strong {
+    color: #b91c1c;
+  }
+
+  body.light-theme .safety-box code {
+    background: #fee2e2;
+    color: #7f1d1d;
+  }
+
+  body.light-theme .code-explorer {
+    border-color: #d1d5db;
+  }
+
+  body.light-theme .code-tabs {
+    background: #f3f4f6;
+    border-bottom-color: #d1d5db;
+  }
+
+  body.light-theme .code-tab {
+    color: #4b5563;
+  }
+
+  body.light-theme .code-tab:hover {
+    color: #111827;
+    background: #e5e7eb;
+  }
+
+  body.light-theme .code-tab.active {
+    background: #ffffff;
+    color: var(--nf-red);
+    border-color: #d1d5db;
+  }
+
+  body.light-theme .code-meta-bar {
+    background: #ffffff;
+    border-bottom-color: #e5e7eb;
+  }
+
+  body.light-theme .code-meta-title {
+    color: #111827;
+  }
+
+  body.light-theme .code-meta-desc {
+    color: #4b5563;
+  }
+
+  body.light-theme .gallery-media {
+    background: #e5e7eb;
+  }
+
+  body.light-theme .gallery-caption {
+    border-top-color: #e5e7eb;
+  }
+
+  body.light-theme .circuit-tooltip {
+    background: rgba(255, 255, 255, 0.98);
+    border-color: var(--nf-red);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  }
+
+  body.light-theme .tt-title { color: #b91c1c; }
+  body.light-theme .tt-route { color: #111827; }
+  body.light-theme .tt-desc  { color: #4b5563; }
+
+  body.light-theme .toast-alert {
+    background: #ffffff;
+    color: #92400e;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.2);
+  }
+
+  .profile-avatar {
+    width: 34px;
+    height: 34px;
+    border-radius: 5px;
+    background: linear-gradient(135deg, #E50914, #831010);
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    font-weight: 800;
+    color: #ffffff;
+    cursor: default;
+  }
+
+  /* ===== 2. HERO BILLBOARD BANNER ===== */
+  .hero-billboard {
+    position: relative;
+    min-height: 78vh;
+    display: flex;
+    align-items: flex-end;
+    padding: 7.5rem 3.5% 4.2rem;
+    overflow: hidden;
+    background-color: #0c0c0c;
+  }
+
+  .hero-bg-art {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.42;
+  }
+
+  .hero-bg-art svg {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .hero-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    background:
+      linear-gradient(90deg, rgba(20, 20, 20, 0.96) 0%, rgba(20, 20, 20, 0.78) 48%, rgba(20, 20, 20, 0.25) 100%),
+      linear-gradient(0deg, #141414 0%, rgba(20, 20, 20, 0.55) 26%, transparent 65%);
+  }
+
+  .hero-content {
+    position: relative;
+    z-index: 2;
+    max-width: 760px;
+  }
+
+  .hero-series-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    color: #d4d4d4;
+    margin-bottom: 0.65rem;
+  }
+
+  .hero-series-tag .n-mark {
+    color: var(--nf-red);
+    font-size: 1.15rem;
+    font-weight: 900;
+  }
+
+  .hero-title {
+    font-size: clamp(2rem, 4.6vw, 3.65rem);
+    font-weight: 900;
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    text-transform: uppercase;
+    color: #ffffff;
+    margin-bottom: 0.55rem;
+    text-shadow: 0 4px 20px rgba(0, 0, 0, 0.75);
+  }
+
+  .hero-thai-sub {
+    font-size: clamp(1rem, 1.8vw, 1.25rem);
+    font-weight: 600;
+    color: #e5e5e5;
+    margin-bottom: 0.9rem;
+  }
+
+  .hero-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    font-family: var(--font-mono);
+    font-size: 0.82rem;
+    color: #d4d4d4;
+    margin-bottom: 1rem;
+  }
+
+  .meta-match {
+    color: var(--accent-green);
+    font-weight: 700;
+  }
+
+  .meta-box {
+    border: 1px solid rgba(255, 255, 255, 0.4);
+    padding: 0.08rem 0.45rem;
+    border-radius: 3px;
+    font-size: 0.74rem;
+    color: #ffffff;
+  }
+
+  .hero-desc {
+    font-size: 0.98rem;
+    color: #d2d2d2;
+    max-width: 650px;
+    margin-bottom: 1.55rem;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+  }
+
+  .hero-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.85rem;
+    margin-bottom: 1.35rem;
+  }
+
+  .nf-btn-white {
+    background: #ffffff;
+    color: #000000;
+    border: none;
+    border-radius: 5px;
+    padding: 0.72rem 1.6rem;
+    font-family: var(--font-sans);
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    transition: background-color 0.15s ease, transform 0.15s ease;
+  }
+
+  .nf-btn-white:hover {
+    background: rgba(255, 255, 255, 0.82);
+  }
+
+  .nf-btn-gray {
+    background: rgba(109, 109, 110, 0.72);
+    color: #ffffff;
+    border: none;
+    border-radius: 5px;
+    padding: 0.72rem 1.5rem;
+    font-family: var(--font-sans);
+    font-size: 0.98rem;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.55rem;
+    transition: background-color 0.15s ease;
+  }
+
+  .nf-btn-gray:hover {
+    background: rgba(109, 109, 110, 0.45);
+  }
+
+  .hero-tech-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.45rem;
+  }
+
+  .tech-chip {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    padding: 0.22rem 0.6rem;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #d4d4d4;
+  }
+
+  /* ===== 3. MOVIE POSTER ROWS ===== */
+  .rows-wrapper {
+    position: relative;
+    z-index: 5;
+    margin-top: -1.8rem;
+    padding: 0 3.5% 4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 2.5rem;
+  }
+
+  .row-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 0.85rem;
+    gap: 1rem;
+  }
+
+  .row-title {
+    font-size: clamp(1.1rem, 2vw, 1.4rem);
+    font-weight: 700;
+    color: #e5e5e5;
+  }
+
+  .row-hint {
+    font-size: 0.78rem;
+    color: var(--nf-text-muted);
+  }
+
+  .poster-row {
+    display: flex;
+    gap: 0.9rem;
+    overflow-x: auto;
+    padding: 0.75rem 0.25rem 1.2rem;
+    scroll-snap-type: x proximity;
+    scrollbar-color: #3a3a3a #141414;
+    scrollbar-width: thin;
+  }
+
+  .poster-row::-webkit-scrollbar {
+    height: 7px;
+  }
+
+  .poster-row::-webkit-scrollbar-track {
+    background: #141414;
+  }
+
+  .poster-row::-webkit-scrollbar-thumb {
+    background: #3a3a3a;
+    border-radius: 4px;
+  }
+
+  .poster-card {
+    flex: 0 0 295px;
+    scroll-snap-align: start;
+    background: var(--nf-card);
+    border-radius: 6px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+    text-align: left;
+    color: inherit;
+    font-family: inherit;
+    padding: 0;
+  }
+
+  .poster-card:hover {
+    transform: scale(1.06);
+    z-index: 20;
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.85);
+    border-color: rgba(229, 9, 20, 0.75);
+  }
+
+  .poster-thumb {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    background: #10141d;
+    overflow: hidden;
+  }
+
+  .poster-thumb svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .poster-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    background: var(--nf-red);
+    color: #ffffff;
+    font-family: var(--font-mono);
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 2px 7px;
+    border-radius: 3px;
+    letter-spacing: 0.05em;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+  }
+
+  .poster-play-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+
+  .poster-card:hover .poster-play-overlay {
+    opacity: 1;
+  }
+
+  .poster-open-pill {
+    background: #ffffff;
+    color: #000000;
+    font-weight: 700;
+    font-size: 0.8rem;
+    padding: 0.38rem 0.9rem;
+    border-radius: 999px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+  }
+
+  .poster-info {
+    padding: 0.8rem 0.9rem 0.9rem;
+  }
+
+  .poster-title {
+    font-size: 0.94rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 0.22rem;
+  }
+
+  .poster-sub {
+    font-size: 0.79rem;
+    color: var(--nf-text-sub);
+    line-height: 1.4;
+  }
+
+  /* ===== 4. NETFLIX-STYLE DETAIL MODAL ===== */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    background: rgba(0, 0, 0, 0.82);
+    backdrop-filter: blur(5px);
+    display: none;
+    align-items: flex-start;
+    justify-content: center;
+    overflow-y: auto;
+    padding: 2rem 1rem 3rem;
+  }
+
+  .modal-backdrop.open {
+    display: flex;
+  }
+
+  .modal-dialog {
+    width: 100%;
+    max-width: 1150px;
+    background: var(--nf-surface);
+    border: 1px solid var(--nf-border);
+    border-radius: 10px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9);
+    overflow: hidden;
+    position: relative;
+    animation: modalPop 0.2s ease-out;
+  }
+
+  @keyframes modalPop {
+    from { opacity: 0; transform: translateY(18px) scale(0.98); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .modal-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1rem 1.4rem;
+    background: linear-gradient(90deg, #1f1f1f, #181818);
+    border-bottom: 1px solid var(--nf-border);
+    gap: 1rem;
+  }
+
+  .modal-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .modal-kicker {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--nf-red);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+
+  .modal-heading {
+    font-size: clamp(1.15rem, 2.2vw, 1.5rem);
+    font-weight: 800;
+    color: #ffffff;
+  }
+
+  .modal-close {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    background: #141414;
+    color: #ffffff;
+    font-size: 1.15rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .modal-close:hover {
+    background: var(--nf-red);
+    border-color: var(--nf-red);
+  }
+
+  .modal-body {
+    padding: 1.35rem 1.4rem 1.6rem;
+  }
+
+  .modal-section {
+    display: none;
+  }
+
+  .modal-section.active {
+    display: block;
+  }
+
+  .modal-desc {
+    color: var(--nf-text-sub);
+    font-size: 0.92rem;
+    margin-bottom: 1.25rem;
+    max-width: 860px;
+  }
+
+  /* Shared UI inside Modals */
+  
+  .logic-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0.9rem;
+    margin-top: 1.15rem;
+  }
+
+  .logic-card {
+    background: #202020;
+    border: 1px solid #303030;
+    border-left: 3px solid var(--accent-cyan);
+    border-radius: 8px;
+    padding: 0.95rem 1.05rem;
+  }
+
+  .logic-card.std-card {
+    border-left-color: var(--accent-green);
+  }
+
+  .logic-card h3 {
+    font-size: 0.94rem;
+    color: #ffffff;
+    margin-bottom: 0.45rem;
+  }
+
+  .logic-card ul {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    font-size: 0.83rem;
+    color: var(--nf-text-sub);
+  }
+
+  .logic-card code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    background: #141414;
+    border: 1px solid #333333;
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #f1f5f9;
+  }
+
+  body.light-theme .logic-card {
+    background: #f9fafb;
+    border-color: #e5e7eb;
+    border-left-color: #0891b2;
+  }
+
+  body.light-theme .logic-card.std-card {
+    border-left-color: #16a34a;
+  }
+
+  body.light-theme .logic-card h3 {
+    color: #111827;
+  }
+
+  body.light-theme .logic-card ul {
+    color: #374151;
+  }
+
+  body.light-theme .logic-card code {
+    background: #e5e7eb;
+    border-color: #d1d5db;
+    color: #111827;
+  }
+
+  @media (max-width: 780px) {
+    .logic-grid { grid-template-columns: 1fr; }
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.85rem;
+    margin-bottom: 1.25rem;
+  }
+
+  .metric-card {
+    background: #202020;
+    border: 1px solid #303030;
+    border-top: 2px solid var(--nf-red);
+    border-radius: 8px;
+    padding: 0.85rem 1rem;
+  }
+
+  .metric-val {
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  .metric-lbl {
+    font-size: 0.8rem;
+    color: var(--nf-text-sub);
+  }
+
+  .svg-panel {
+    background: #0d1117;
+    border: 1px solid #2b2b2b;
+    border-radius: 8px;
+    padding: 1rem;
+    overflow-x: auto;
+  }
+
+  .svg-panel svg {
+    width: 100%;
+    height: auto;
+    min-width: 780px;
+    display: block;
+  }
+
+  /* ===== SIMULATOR STYLES INSIDE MODAL 2 ===== */
+  .sim-box {
+    background: #121212;
+    border: 1px solid #2e2e2e;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .sim-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    padding: 0.8rem 1rem;
+    background: #1b1b1b;
+    border-bottom: 1px solid #2e2e2e;
+  }
+
+  .sim-toolbar-left,
+  .sim-toolbar-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.55rem;
+  }
+
+  .btn {
+    font-family: var(--font-sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    padding: 0.45rem 0.85rem;
+    border-radius: 6px;
+    border: 1px solid #3a3a3a;
+    background: #252525;
+    color: #f1f5f9;
+    cursor: pointer;
+    transition: all 0.14s ease;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .btn:hover:not(:disabled) {
+    border-color: #ffffff;
+    background: #333333;
+  }
+
+  .btn:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .btn-start {
+    background: rgba(70, 211, 105, 0.2);
+    border-color: var(--accent-green);
+    color: #86efac;
+  }
+
+  .btn-start:hover {
+    background: rgba(70, 211, 105, 0.32);
+  }
+
+  .btn-stop {
+    background: rgba(229, 9, 20, 0.22);
+    border-color: var(--nf-red);
+    color: #ffb3b8;
+  }
+
+  .btn-stop:hover {
+    background: rgba(229, 9, 20, 0.38);
+  }
+
+  .btn-nf-red {
+    background: var(--nf-red);
+    border-color: var(--nf-red);
+    color: #ffffff;
+  }
+
+  .btn-nf-red:hover {
+    background: var(--nf-red-hover);
+    border-color: var(--nf-red-hover);
+  }
+
+  .btn-active-cyan {
+    background: rgba(34, 211, 238, 0.22);
+    border-color: var(--accent-cyan);
+    color: #a5f3fc;
+  }
+
+  .btn-active-green {
+    background: rgba(70, 211, 105, 0.24);
+    border-color: var(--accent-green);
+    color: #86efac;
+  }
+
+  .btn-active-amber {
+    background: rgba(245, 158, 11, 0.24);
+    border-color: var(--accent-amber);
+    color: #fde68a;
+  }
+
+  .btn-active-red {
+    background: rgba(229, 9, 20, 0.28);
+    border-color: var(--nf-red);
+    color: #fecaca;
+  }
+
+  .sim-status-pill {
+    font-size: 0.76rem;
+    font-weight: 600;
+    padding: 0.26rem 0.65rem;
+    border-radius: 999px;
+    background: #242424;
+    border: 1px solid #3c3c3c;
+    color: var(--nf-text-sub);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  .sim-status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #737373;
+  }
+
+  .sim-status-pill.running {
+    border-color: rgba(70, 211, 105, 0.55);
+    color: #86efac;
+    background: rgba(70, 211, 105, 0.14);
+  }
+
+  .sim-status-pill.running .sim-status-dot {
+    background: var(--accent-green);
+    box-shadow: 0 0 8px var(--accent-green);
+  }
+
+  .sim-status-pill.selftest {
+    border-color: rgba(245, 158, 11, 0.55);
+    color: #fde68a;
+    background: rgba(245, 158, 11, 0.14);
+  }
+
+  .sim-status-pill.selftest .sim-status-dot {
+    background: var(--accent-amber);
+    box-shadow: 0 0 8px var(--accent-amber);
+  }
+
+  .bench-stage {
+    background-color: #0e131b;
+    background-image:
+      linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px);
+    background-size: 22px 22px;
+    padding: 0.9rem;
+    overflow-x: auto;
+  }
+
+  .bench-layout {
+    display: grid;
+    grid-template-columns: minmax(630px, 1.8fr) 346px;
+    gap: 0.9rem;
+    align-items: center;
+    min-width: 990px;
+  }
+
+  .circuit-svg-host svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    user-select: none;
+  }
+
+  .hoverable {
+    cursor: help;
+    transition: filter 0.12s ease;
+  }
+
+  .hoverable:hover {
+    filter: brightness(1.25) drop-shadow(0 0 4px rgba(34, 211, 238, 0.7));
+  }
+
+  .clickable-btn {
+    cursor: pointer;
+  }
+
+  .clickable-btn:hover {
+    filter: brightness(1.22) drop-shadow(0 0 7px rgba(59, 130, 246, 0.95));
+  }
+
+  .cyd-housing {
+    background: linear-gradient(145deg, #222222, #121212);
+    border: 2px solid #eab308;
+    border-radius: 10px;
+    padding: 9px;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+  }
+
+  .cyd-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: #fde047;
+    margin-bottom: 6px;
+  }
+
+  .cyd-usb-tag {
+    font-size: 0.64rem;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: rgba(34, 211, 238, 0.12);
+    border: 1px solid rgba(34, 211, 238, 0.45);
+    color: var(--accent-cyan);
+  }
+
+  .cyd-screen-bezel {
+    background: #000000;
+    border: 2px solid #3a3a3a;
+    border-radius: 5px;
+    padding: 2px;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+  }
+
+  .cyd-screen-bezel:hover {
+    border-color: var(--nf-red);
+  }
+
+  #cydCanvas {
+    display: block;
+    width: 320px;
+    height: 240px;
+    background: #000000;
+    border-radius: 3px;
+  }
+
+  .cyd-footer {
+    margin-top: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 0.7rem;
+    color: var(--nf-text-sub);
+  }
+
+  .control-deck {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.85rem;
+    padding: 0.95rem 1rem;
+    background: #1a1a1a;
+    border-top: 1px solid #2e2e2e;
+  }
+
+  .ctrl-group {
+    background: #141414;
+    border: 1px solid #2e2e2e;
+    border-radius: 8px;
+    padding: 0.8rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+
+  .ctrl-title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--nf-text-sub);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+  }
+
+  .btn-row .btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.76rem;
+  }
+
+  .slider-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: var(--nf-text-muted);
+    margin-top: 3px;
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--nf-red);
+    cursor: pointer;
+    height: 6px;
+  }
+
+  .serial-bar {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 0.9rem;
+    padding: 0.85rem 1rem;
+    background: #121212;
+    border-top: 1px solid #2e2e2e;
+  }
+
+  .serial-console {
+    background: #070707;
+    border: 1px solid #2a2a2a;
+    border-radius: 6px;
+    padding: 0.6rem 0.8rem;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    height: 108px;
+    overflow-y: auto;
+    color: #a3a3a3;
+  }
+
+  .log-line { margin-bottom: 2px; white-space: pre-wrap; }
+  .log-line.warn { color: #fbbf24; font-weight: 600; }
+  .log-line.err  { color: #f87171; font-weight: 600; }
+  .log-line.ok   { color: #46d369; }
+  .log-line.info { color: #38bdf8; }
+
+  .safety-box {
+    background: rgba(229, 9, 20, 0.08);
+    border: 1px solid rgba(229, 9, 20, 0.35);
+    border-left: 4px solid var(--nf-red);
+    border-radius: 6px;
+    padding: 0.75rem 0.9rem;
+    font-size: 0.81rem;
+    color: #ffd6d9;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.3rem;
+  }
+
+  .safety-box strong { color: #ff6b73; }
+  .safety-box code {
+    font-family: var(--font-mono);
+    background: rgba(0, 0, 0, 0.45);
+    padding: 1px 4px;
+    border-radius: 3px;
+    color: #ffffff;
+    font-size: 0.75rem;
+  }
+
+  /* Walkthrough Grid */
+  .guide-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 0.9rem;
+  }
+
+  .guide-card {
+    background: #202020;
+    border: 1px solid #303030;
+    border-radius: 8px;
+    padding: 0.95rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  .guide-num {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--nf-red);
+  }
+
+  .guide-card h3 {
+    font-size: 0.94rem;
+    color: #ffffff;
+  }
+
+  .guide-card p {
+    font-size: 0.82rem;
+    color: var(--nf-text-sub);
+  }
+
+  .guide-card code {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    background: #141414;
+    border: 1px solid #333333;
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #f1f5f9;
+  }
+
+  /* DBC Protocol Table */
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid #303030;
+    border-radius: 8px;
+    background: #1e1e1e;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+    min-width: 680px;
+  }
+
+  thead th {
+    background: #141414;
+    color: #e5e5e5;
+    font-size: 0.8rem;
+    text-align: left;
+    padding: 0.8rem 0.95rem;
+    border-bottom: 1px solid #303030;
+  }
+
+  tbody td {
+    padding: 0.8rem 0.95rem;
+    border-bottom: 1px solid #2b2b2b;
+    vertical-align: top;
+    color: var(--nf-text-sub);
+  }
+
+  tbody tr:last-child td { border-bottom: none; }
+
+  .can-id-pill {
+    font-family: var(--font-mono);
+    font-weight: 700;
+    font-size: 0.8rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 4px;
+    display: inline-block;
+  }
+
+  .id-tx { background: rgba(34, 211, 238, 0.14); border: 1px solid rgba(34, 211, 238, 0.4); color: var(--accent-cyan); }
+  .id-rx { background: rgba(229, 9, 20, 0.16); border: 1px solid rgba(229, 9, 20, 0.5); color: #ff8a90; }
+
+  .bit-list {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 0.24rem;
+    font-size: 0.82rem;
+  }
+
+  .bit-list code {
+    font-family: var(--font-mono);
+    color: #ffffff;
+    background: #141414;
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 0.75rem;
+  }
+
+  /* Source Code Explorer */
+  .code-explorer {
+    background: #121212;
+    border: 1px solid #303030;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .code-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    background: #1b1b1b;
+    border-bottom: 1px solid #303030;
+    padding: 0.4rem 0.6rem 0;
+    gap: 0.35rem;
+  }
+
+  .code-tab {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.5rem 0.9rem;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+    background: transparent;
+    color: var(--nf-text-sub);
+    cursor: pointer;
+    transition: all 0.14s ease;
+  }
+
+  .code-tab:hover { color: #ffffff; background: rgba(255, 255, 255, 0.06); }
+  .code-tab.active {
+    background: #0d0d0d;
+    color: var(--nf-red);
+    border-color: #303030;
+    position: relative;
+    top: 1px;
+  }
+
+  .code-meta-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: #0d0d0d;
+    border-bottom: 1px solid #262626;
+  }
+
+  .code-meta-title { font-size: 0.85rem; font-weight: 700; color: #ffffff; display: block; }
+  .code-meta-desc { font-size: 0.8rem; color: var(--nf-text-sub); display: block; }
+
+  .code-panel { display: none; }
+  .code-panel.active { display: block; }
+
+  .code-scroll {
+    background: #080808;
+    max-height: 450px;
+    overflow: auto;
+    padding: 0.95rem 1.1rem;
+  }
+
+  .code-scroll pre {
+    margin: 0;
+    font-family: var(--font-mono);
+    font-size: 0.77rem;
+    line-height: 1.55;
+    color: #d4d4d4;
+    white-space: pre;
+    tab-size: 2;
+  }
+
+  /* Gallery & Roadmap */
+  .gallery-grid, .roadmap-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+  }
+
+  .gallery-card {
+    background: #202020;
+    border: 1px solid #303030;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .gallery-media {
+    position: relative;
+    aspect-ratio: 16 / 10;
+    background: #101010;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .gallery-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .gallery-placeholder {
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 1.2rem;
+    width: 100%;
+    height: 100%;
+    background-image:
+      linear-gradient(rgba(229, 9, 20, 0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(229, 9, 20, 0.06) 1px, transparent 1px);
+    background-size: 20px 20px;
+    color: var(--nf-text-muted);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    gap: 0.4rem;
+  }
+
+  .gallery-media.missing img { display: none; }
+  .gallery-media.missing .gallery-placeholder { display: flex; }
+
+  .gallery-caption {
+    padding: 0.8rem 0.95rem;
+    font-size: 0.86rem;
+    color: #ffffff;
+    border-top: 1px solid #2e2e2e;
+  }
+
+  .gallery-caption span {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--nf-text-muted);
+    margin-top: 2px;
+  }
+
+  .roadmap-card {
+    background: #202020;
+    border: 1px solid #303030;
+    border-left: 3px solid var(--nf-red);
+    border-radius: 8px;
+    padding: 1rem;
+  }
+
+  .roadmap-phase {
+    font-family: var(--font-mono);
+    font-size: 0.73rem;
+    color: #ff8a90;
+    margin-bottom: 0.25rem;
+  }
+
+  .roadmap-card h3 { font-size: 0.96rem; color: #ffffff; margin-bottom: 0.3rem; }
+  .roadmap-card p { font-size: 0.84rem; color: var(--nf-text-sub); }
+  .roadmap-card code {
+    font-family: var(--font-mono);
+    background: #141414;
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: #ffffff;
+    font-size: 0.76rem;
+  }
+
+  /* Floating Tooltip & Toast */
+  .circuit-tooltip {
+    position: fixed;
+    z-index: 999;
+    pointer-events: none;
+    background: rgba(15, 15, 15, 0.97);
+    border: 1px solid var(--nf-red);
+    border-radius: 7px;
+    padding: 0.5rem 0.75rem;
+    max-width: 300px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    font-size: 0.78rem;
+  }
+
+  .circuit-tooltip.visible { opacity: 1; }
+  .tt-title { font-weight: 700; color: #ff6b73; margin-bottom: 2px; }
+  .tt-route { font-family: var(--font-mono); font-size: 0.73rem; color: #ffffff; margin-bottom: 3px; }
+  .tt-desc { color: var(--nf-text-sub); font-size: 0.75rem; line-height: 1.38; }
+
+  .toast-alert {
+    position: fixed;
+    bottom: 22px;
+    right: 22px;
+    z-index: 980;
+    background: #1f1f1f;
+    border: 1px solid var(--accent-amber);
+    border-left: 4px solid var(--accent-amber);
+    color: #fef3c7;
+    font-size: 0.84rem;
+    font-weight: 600;
+    padding: 0.7rem 1rem;
+    border-radius: 6px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.75);
+    opacity: 0;
+    transform: translateY(12px);
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  .toast-alert.show { opacity: 1; transform: translateY(0); }
+
+  /* CAN Pulse */
+  @keyframes dashFlow {
+    from { stroke-dashoffset: 48; }
+    to   { stroke-dashoffset: 0; }
+  }
+  .can-pulse-line {
+    stroke-dasharray: 8 40;
+    animation: dashFlow 0.85s linear infinite;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+  }
+  .can-pulse-line.active { opacity: 1; }
+
+  footer {
+    padding: 1.8rem 3.5% 2.5rem;
+    border-top: 1px solid #262626;
+    color: var(--nf-text-muted);
+    font-size: 0.8rem;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  @media (max-width: 1024px) {
+    .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+    .control-deck { grid-template-columns: 1fr; }
+    .serial-bar   { grid-template-columns: 1fr; }
+    .guide-grid   { grid-template-columns: repeat(2, 1fr); }
+  }
+
+  @media (max-width: 680px) {
+    .nf-menu { display: none; }
+    .poster-card { flex: 0 0 250px; }
+    .metrics-grid, .guide-grid, .gallery-grid, .roadmap-grid { grid-template-columns: 1fr; }
+    .modal-backdrop { padding: 0.6rem 0.5rem 2rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== 1. TOP NAVIGATION BAR ===== -->
+<header id="nfNav" class="nf-nav">
+  <div class="nf-nav-left">
+    <a id="navLogo" class="nf-logo" href="#top">CANFLIX</a>
+    <nav class="nf-menu" aria-label="สารบัญโปรเจกต์">
+      <button type="button" class="active" data-nav="home">หน้าแรก</button>
+      <button type="button" data-open-modal="modal-arch">สถาปัตยกรรม</button>
+      <button type="button" data-open-modal="modal-sim">วงจรจำลอง</button>
+      <button type="button" data-open-modal="modal-guide">คู่มือทดสอบ</button>
+      <button type="button" data-open-modal="modal-dbc">โปรโตคอล CAN</button>
+      <button type="button" data-open-modal="modal-code">ซอร์สโค้ด</button>
+      <button type="button" data-open-modal="modal-gallery">แกลเลอรี</button>
+      <button type="button" data-open-modal="modal-roadmap">แผนพัฒนาต่อ</button>
+    </nav>
+  </div>
+  <div class="nf-nav-right">
+    <button id="themeToggleBtn" class="theme-toggle-btn" type="button" title="สลับโหมดมืด / โหมดสว่าง"><span id="themeIcon" class="theme-icon">&#9790;</span><span id="themeLabel">โหมดมืด</span></button>
+    <div class="profile-avatar" title="Embedded Systems Engineer Portfolio">EE</div>
+  </div>
+</header>
+
+<!-- ===== 2. HERO BILLBOARD BANNER ===== -->
+<section id="top" class="hero-billboard">
+  <div class="hero-bg-art" aria-hidden="true">
+    <svg viewBox="0 0 1440 720" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <pattern id="nfGrid" width="48" height="48" patternUnits="userSpaceOnUse">
+          <path d="M 48 0 L 0 0 0 48" fill="none" stroke="#ffffff" stroke-opacity="0.06" stroke-width="1"/>
+        </pattern>
+        <radialGradient id="redGlow" cx="72%" cy="42%" r="48%">
+          <stop offset="0%" stop-color="#E50914" stop-opacity="0.38"/>
+          <stop offset="60%" stop-color="#1e3a8a" stop-opacity="0.16"/>
+          <stop offset="100%" stop-color="#141414" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+      <rect width="1440" height="720" fill="url(#nfGrid)"/>
+      <rect width="1440" height="720" fill="url(#redGlow)"/>
+      <!-- Decorative Speedometer & CAN Waveforms -->
+      <circle cx="1060" cy="340" r="220" fill="none" stroke="#E50914" stroke-opacity="0.35" stroke-width="14" stroke-dasharray="480 600" transform="rotate(135 1060 340)"/>
+      <circle cx="1060" cy="340" r="188" fill="none" stroke="#22d3ee" stroke-opacity="0.25" stroke-width="3" stroke-dasharray="10 14"/>
+      <path d="M 620 490 L 740 490 L 755 450 L 795 450 L 810 490 L 890 490 L 905 450 L 945 450 L 960 490 L 1440 490" fill="none" stroke="#f97316" stroke-opacity="0.35" stroke-width="2.5"/>
+      <path d="M 620 515 L 740 515 L 755 555 L 795 555 L 810 515 L 890 515 L 905 555 L 945 555 L 960 515 L 1440 515" fill="none" stroke="#E50914" stroke-opacity="0.4" stroke-width="2.5"/>
+      <text x="1060" y="352" text-anchor="middle" fill="#ffffff" fill-opacity="0.16" font-family="monospace" font-size="82" font-weight="900">500K</text>
+      <text x="1060" y="392" text-anchor="middle" fill="#22d3ee" fill-opacity="0.25" font-family="monospace" font-size="20">0x100 · 0x101 · 0x102 · 0x103</text>
+    </svg>
+  </div>
+  <div class="hero-vignette"></div>
+
+  <div class="hero-content">
+    <div class="hero-series-tag"><span class="n-mark">N</span> EMBEDDED ENGINEERING ORIGINAL</div>
+    <h1 class="hero-title">CAN BUS AUTOMOTIVE ECU SIMULATOR</h1>
+    <div class="hero-thai-sub">ระบบจำลองเครือข่าย ECU รถยนต์ผ่าน CAN Bus และหน้าปัดวิเคราะห์ข้อมูลเรียลไทม์</div>
+    <div class="hero-meta">
+      <span class="meta-match">Benchtop Tested</span>
+      <span>2026</span>
+      <span class="meta-box">ISO 11898 · 500 kbps</span>
+      <span>2 ECU + จอ ESP32</span>
+      <span>20 Hz Control Loop</span>
+      <span>4 Standard IDs</span>
+    </div>
+    <p class="hero-desc">
+      ชุดจำลองเครือข่ายกล่องควบคุมรถยนต์ด้วย Arduino Uno/Nano, โมดูล MCP2515, จอ ESP32-2432S028 และจอยเกม Fantech GP12 พัฒนาด้วย Custom VCU &amp; BCM State Machine (Simplified Automotive Interlock Logic) บนมาตรฐาน ISO 11898 พร้อมหน้าจอถอดรหัสเฟรม CAN แบบสดในรูปแบบฐานสิบหกและฐานสอง
+    </p>
+    <div class="hero-actions">
+      <button type="button" class="nf-btn-white" data-open-modal="modal-sim">&#9654; เปิดวงจรจำลอง (Launch Simulator)</button>
+      <button type="button" class="nf-btn-gray" data-open-modal="modal-arch">&#9432; ภาพรวมระบบ (System Overview)</button>
+    </div>
+    <div class="hero-tech-strip">
+      <span class="tech-chip">C/C++</span>
+      <span class="tech-chip">Arduino Uno &amp; Nano</span>
+      <span class="tech-chip">ESP32 (CYD)</span>
+      <span class="tech-chip">MCP2515 500 kbps</span>
+      <span class="tech-chip">Python 3.11</span>
+      <span class="tech-chip">pygame-ce</span>
+      <span class="tech-chip">pyserial</span>
+      <span class="tech-chip">LovyanGFX</span>
+    </div>
+  </div>
+</section>
+
+<!-- ===== 3. MOVIE POSTER ROWS ===== -->
+<main class="rows-wrapper">
+
+  <!-- แถวที่ 1: สารบัญโปรเจกต์ (7 การ์ด) -->
+  <section aria-label="สารบัญโปรเจกต์">
+    <div class="row-header">
+      <h2 class="row-title">โมดูลหลักของโปรเจกต์ (Project Modules)</h2>
+      <span class="row-hint">คลิกการ์ดเพื่อเปิดหน้าต่างรายละเอียด &rarr;</span>
+    </div>
+    <div class="poster-row">
+
+      <!-- Card 1: Interactive Circuit Simulator -->
+      <button type="button" class="poster-card" data-open-modal="modal-sim">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#0d1520"/>
+            <rect x="20" y="34" width="76" height="84" rx="6" fill="#0f5c7a" stroke="#38bdf8" stroke-width="1.5"/>
+            <rect x="122" y="48" width="32" height="54" rx="4" fill="#1e3a8a" stroke="#60a5fa"/>
+            <rect x="172" y="48" width="32" height="54" rx="4" fill="#1e3a8a" stroke="#60a5fa"/>
+            <rect x="226" y="34" width="74" height="84" rx="6" fill="#1d4ed8" stroke="#60a5fa" stroke-width="1.5"/>
+            <line x1="96" y1="64" x2="122" y2="64" stroke="#22c55e" stroke-width="2.5"/>
+            <line x1="96" y1="84" x2="122" y2="84" stroke="#eab308" stroke-width="2.5"/>
+            <line x1="154" y1="66" x2="172" y2="66" stroke="#f97316" stroke-width="3.5"/>
+            <line x1="154" y1="82" x2="172" y2="82" stroke="#E50914" stroke-width="3.5"/>
+            <line x1="204" y1="74" x2="226" y2="74" stroke="#38bdf8" stroke-width="2.5"/>
+            <circle cx="240" cy="146" r="8" fill="#facc15"/><circle cx="262" cy="146" r="8" fill="#facc15"/>
+            <circle cx="284" cy="146" r="8" fill="#ef4444"/>
+            <circle cx="58" cy="146" r="11" fill="#2563eb" stroke="#93c5fd" stroke-width="2"/>
+            <text x="58" y="80" text-anchor="middle" fill="#fff" font-family="monospace" font-size="10" font-weight="700">UNO</text>
+            <text x="263" y="80" text-anchor="middle" fill="#fff" font-family="monospace" font-size="10" font-weight="700">NANO</text>
+          </svg>
+          <span class="poster-badge">LIVE DEMO</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; เปิดจำลอง</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">วงจรจำลองโต้ตอบได้ (Circuit Simulator)</div>
+          <div class="poster-sub">จำลองวงจรสไตล์ Tinkercad กดสตาร์ต ขับรถ และดูจอ ESP32 สดได้จริง</div>
+        </div>
+      </button>
+
+      <!-- Card 2: System Architecture -->
+      <button type="button" class="poster-card" data-open-modal="modal-arch">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#10151f"/>
+            <rect x="16" y="34" width="60" height="44" rx="5" fill="#1e293b" stroke="#22d3ee"/>
+            <rect x="104" y="34" width="76" height="44" rx="5" fill="#1e293b" stroke="#3b82f6"/>
+            <rect x="218" y="34" width="84" height="44" rx="5" fill="#1e293b" stroke="#f97316"/>
+            <rect x="104" y="114" width="96" height="42" rx="5" fill="#1e293b" stroke="#eab308"/>
+            <line x1="76" y1="56" x2="104" y2="56" stroke="#22d3ee" stroke-width="2.5"/>
+            <line x1="180" y1="50" x2="218" y2="50" stroke="#f97316" stroke-width="3"/>
+            <line x1="180" y1="62" x2="218" y2="62" stroke="#E50914" stroke-width="3"/>
+            <path d="M 46 78 L 46 135 L 104 135" fill="none" stroke="#f59e0b" stroke-width="2.5"/>
+            <text x="46" y="60" text-anchor="middle" fill="#22d3ee" font-family="monospace" font-size="9">PC PY</text>
+            <text x="142" y="60" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">UNO GW</text>
+            <text x="260" y="60" text-anchor="middle" fill="#fdba74" font-family="monospace" font-size="9">NANO VCU</text>
+            <text x="152" y="139" text-anchor="middle" fill="#fde047" font-family="monospace" font-size="9">ESP32 CYD</text>
+          </svg>
+          <span class="poster-badge">SVG DIAGRAM</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; เปิดดูแผนผัง</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">สถาปัตยกรรมระบบ (Architecture)</div>
+          <div class="poster-sub">แผนผังการไหลของข้อมูลตั้งแต่จอยเกม Python Uno Nano ถึงจอ ESP32</div>
+        </div>
+      </button>
+
+      <!-- Card 3: 9-Case Test Walkthrough -->
+      <button type="button" class="poster-card" data-open-modal="modal-guide">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#141820"/>
+            <g fill="#1f2937" stroke="#374151">
+              <rect x="24" y="28" width="84" height="36" rx="4"/><rect x="118" y="28" width="84" height="36" rx="4"/><rect x="212" y="28" width="84" height="36" rx="4"/>
+              <rect x="24" y="74" width="84" height="36" rx="4"/><rect x="118" y="74" width="84" height="36" rx="4"/><rect x="212" y="74" width="84" height="36" rx="4"/>
+              <rect x="24" y="120" width="84" height="36" rx="4"/><rect x="118" y="120" width="84" height="36" rx="4"/><rect x="212" y="120" width="84" height="36" rx="4"/>
+            </g>
+            <g fill="#46d369" font-family="monospace" font-size="10" font-weight="700" text-anchor="middle">
+              <text x="66" y="50">01 TEST</text><text x="160" y="50">02 ENG</text><text x="254" y="50">03 GEAR</text>
+              <text x="66" y="96">04 360K</text><text x="160" y="96">05 REV</text><text x="254" y="96">06 TURN</text>
+              <text x="66" y="142">07 DOOR</text><text x="160" y="142">08 MON</text><text x="254" y="142">09 WDT</text>
+            </g>
+          </svg>
+          <span class="poster-badge">STEP-BY-STEP</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; ดูคู่มือ 9 กรณี</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">คู่มือทดสอบครบ 9 กรณี (Test Guide)</div>
+          <div class="poster-sub">วิธีทดสอบทุกฟีเจอร์ Interlock, ไฟสัญญาณ และ Watchdog ทีละขั้น</div>
+        </div>
+      </button>
+
+      <!-- Card 4: CAN Bus Protocol (DBC) -->
+      <button type="button" class="poster-card" data-open-modal="modal-dbc">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#101318"/>
+            <g font-family="monospace" font-size="11" font-weight="700">
+              <rect x="20" y="28" width="280" height="26" rx="3" fill="#182230"/><text x="32" y="45" fill="#22d3ee">0x100</text><text x="90" y="45" fill="#fff">64 00 01 00 01 3F</text>
+              <rect x="20" y="62" width="280" height="26" rx="3" fill="#24191c"/><text x="32" y="79" fill="#ff6b73">0x101</text><text x="90" y="79" fill="#fff">00 78 03 01 00</text>
+              <rect x="20" y="96" width="280" height="26" rx="3" fill="#24191c"/><text x="32" y="113" fill="#ff6b73">0x102</text><text x="90" y="113" fill="#facc15">08</text><text x="122" y="113" fill="#94a3b8">BRAKE LIGHT</text>
+              <rect x="20" y="130" width="280" height="26" rx="3" fill="#24191c"/><text x="32" y="147" fill="#ff6b73">0x103</text><text x="90" y="147" fill="#46d369">01</text><text x="122" y="147" fill="#94a3b8">LEFT DOOR</text>
+            </g>
+          </svg>
+          <span class="poster-badge">0x100–0x103</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; ดูตาราง DBC</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">โปรโตคอล CAN Bus (DBC Spec)</div>
+          <div class="poster-sub">ตารางโครงสร้าง Byte และ Bitmask ความเร็ว 500 kbps มาตรฐาน 11-bit</div>
+        </div>
+      </button>
+
+      <!-- Card 5: Source Code Repository -->
+      <button type="button" class="poster-card" data-open-modal="modal-code">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#0b0d12"/>
+            <text x="24" y="42" fill="#E50914" font-family="monospace" font-size="11" font-weight="700">#include &lt;mcp_can.h&gt;</text>
+            <text x="24" y="64" fill="#22d3ee" font-family="monospace" font-size="10.5">CAN0.begin(MCP_ANY, CAN_500KBPS);</text>
+            <text x="24" y="86" fill="#46d369" font-family="monospace" font-size="10.5">void updateSpeed() { ... }</text>
+            <text x="24" y="108" fill="#facc15" font-family="monospace" font-size="10.5">def read_gamepad(joy):</text>
+            <text x="24" y="130" fill="#94a3b8" font-family="monospace" font-size="10.5">g.createSprite(320, 240);</text>
+            <text x="24" y="156" fill="#64748b" font-family="monospace" font-size="10">// 4 FULL PRODUCTION FILES</text>
+          </svg>
+          <span class="poster-badge">4 FILES</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; ดูซอร์สโค้ดเต็ม</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">คลังซอร์สโค้ดฉบับเต็ม (Source Code)</div>
+          <div class="poster-sub">โค้ดครบทั้ง 4 ไฟล์ (Python, Uno, Nano, ESP32) พร้อมปุ่มคัดลอกใช้งาน</div>
+        </div>
+      </button>
+
+      <!-- Card 6: Hardware & Demo Gallery -->
+      <button type="button" class="poster-card" data-open-modal="modal-gallery">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#141414"/>
+            <rect x="26" y="24" width="128" height="60" rx="4" fill="#222" stroke="#3a3a3a"/>
+            <rect x="166" y="24" width="128" height="60" rx="4" fill="#222" stroke="#3a3a3a"/>
+            <rect x="26" y="96" width="128" height="60" rx="4" fill="#222" stroke="#3a3a3a"/>
+            <rect x="166" y="96" width="128" height="60" rx="4" fill="#222" stroke="#3a3a3a"/>
+            <text x="160" y="94" text-anchor="middle" fill="#E50914" font-family="monospace" font-size="12" font-weight="800">4 BENCHTOP PHOTOS</text>
+          </svg>
+          <span class="poster-badge">REAL PROTOTYPE</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; ดูภาพชิ้นงาน</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">แกลเลอรีชิ้นงานจริง (Gallery)</div>
+          <div class="poster-sub">ภาพถ่ายชุดทดลองจริงบนโต๊ะ การต่อสาย CAN และหน้าจอ ESP32</div>
+        </div>
+      </button>
+
+      <!-- Card 7: Future Roadmap -->
+      <button type="button" class="poster-card" data-open-modal="modal-roadmap">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#12141a"/>
+            <line x1="40" y1="90" x2="280" y2="90" stroke="#E50914" stroke-width="3"/>
+            <circle cx="60" cy="90" r="10" fill="#E50914"/><text x="60" y="122" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">SG90</text>
+            <circle cx="128" cy="90" r="10" fill="#E50914"/><text x="128" y="122" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">HC-SR04</text>
+            <circle cx="196" cy="90" r="10" fill="#E50914"/><text x="196" y="122" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">0x104</text>
+            <circle cx="264" cy="90" r="10" fill="#E50914"/><text x="264" y="122" text-anchor="middle" fill="#fff" font-family="monospace" font-size="9">STEER</text>
+            <text x="160" y="54" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="11" font-weight="700">NEXT PHASE EXPANSION</text>
+          </svg>
+          <span class="poster-badge">NEXT PHASE</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; ดูแผนพัฒนา</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">แผนพัฒนาต่อในอนาคต (Roadmap)</div>
+          <div class="poster-sub">ประตู Servo SG90, เซนเซอร์ถอย HC-SR04, เซนเซอร์ 0x104 และพวงมาลัย</div>
+        </div>
+      </button>
+
+    </div>
+  </section>
+
+  <!-- แถวที่ 2: เจาะลึกโค้ดแต่ละส่วน (4 การ์ด) -->
+  <section aria-label="เฟิร์มแวร์และโหนด ECU">
+    <div class="row-header">
+      <h2 class="row-title">เฟิร์มแวร์และโหนด ECU (Firmware &amp; ECU Nodes)</h2>
+      <span class="row-hint">คลิกเพื่อเปิดดูซอร์สโค้ดตรงแท็บของไฟล์นั้นทันที &rarr;</span>
+    </div>
+    <div class="poster-row">
+
+      <button type="button" class="poster-card" data-open-modal="modal-code" data-code-tab="tab-py">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#0f172a"/>
+            <text x="160" y="76" text-anchor="middle" fill="#22d3ee" font-family="monospace" font-size="22" font-weight="800">PYTHON 3.11</text>
+            <text x="160" y="106" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12">pygame-ce + pyserial</text>
+            <text x="160" y="136" text-anchor="middle" fill="#64748b" font-family="monospace" font-size="10">GAMEPAD &rarr; COM8 &rarr; DISPLAY</text>
+          </svg>
+          <span class="poster-badge">PC BRIDGE</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; เปิดโค้ด Python</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">gamepad_send.py</div>
+          <div class="poster-sub">อ่านจอย Fantech GP12 ที่ 20 Hz และส่งต่อข้อมูลไปจอ ESP32 อัตโนมัติ</div>
+        </div>
+      </button>
+
+      <button type="button" class="poster-card" data-open-modal="modal-code" data-code-tab="tab-uno">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#0c2433"/>
+            <text x="160" y="76" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="22" font-weight="800">UNO R3 (COM8)</text>
+            <text x="160" y="106" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="12">Driver Input + CAN Gateway</text>
+            <text x="160" y="136" text-anchor="middle" fill="#7dd3fc" font-family="monospace" font-size="10">TX: 0x100 | RX: 0x101–0x103</text>
+          </svg>
+          <span class="poster-badge">ECU #1</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; เปิดโค้ด Uno</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">CAN_Car_Uno.ino</div>
+          <div class="poster-sub">แปลงค่าจอย + ปุ่มสีฟ้า (D3) เป็น CAN 0x100 และส่งเฟรมดิบกลับคอม</div>
+        </div>
+      </button>
+
+      <button type="button" class="poster-card" data-open-modal="modal-code" data-code-tab="tab-nano">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#171f38"/>
+            <text x="160" y="76" text-anchor="middle" fill="#fb923c" font-family="monospace" font-size="22" font-weight="800">NANO V3 (COM9)</text>
+            <text x="160" y="106" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="11.5">Custom VCU &amp; BCM State Machine</text>
+            <text x="160" y="136" text-anchor="middle" fill="#fdba74" font-family="monospace" font-size="10">0–360 km/h · Interlocks · 4 LEDs</text>
+          </svg>
+          <span class="poster-badge">ECU #2</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; เปิดโค้ด Nano</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">CAN_Car_Nano.ino</div>
+          <div class="poster-sub">Simplified Interlock Logic, Linear Speed Model (0–360 km/h), Watchdog 500 ms และคุม LED D4–D7</div>
+        </div>
+      </button>
+
+      <button type="button" class="poster-card" data-open-modal="modal-code" data-code-tab="tab-disp">
+        <div class="poster-thumb">
+          <svg viewBox="0 0 320 180" xmlns="http://www.w3.org/2000/svg">
+            <rect width="320" height="180" fill="#1f1b10"/>
+            <text x="160" y="76" text-anchor="middle" fill="#fde047" font-family="monospace" font-size="21" font-weight="800">ESP32 CYD</text>
+            <text x="160" y="106" text-anchor="middle" fill="#e5e5e5" font-family="monospace" font-size="12">LovyanGFX 8-bit Sprite</text>
+            <text x="160" y="136" text-anchor="middle" fill="#facc15" font-family="monospace" font-size="10">Dashboard + CAN Monitor (320×240)</text>
+          </svg>
+          <span class="poster-badge">DISPLAY NODE</span>
+          <div class="poster-play-overlay"><span class="poster-open-pill">&#9654; เปิดโค้ด ESP32</span></div>
+        </div>
+        <div class="poster-info">
+          <div class="poster-title">CAN_Car_Display.ino</div>
+          <div class="poster-sub">วาดหน้าปัดรถ 0–360 km/h และหน้า CAN Monitor ถอดรหัส Hex/Dec/Bin</div>
+        </div>
+      </button>
+
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <span>CANFLIX // ระบบจำลอง ECU รถยนต์ผ่าน CAN Bus 500 kbps (Portfolio ไฟล์เดียวจบ)</span>
+  <span>กด ESC หรือคลิกพื้นหลังเพื่อปิดหน้าต่างรายละเอียด</span>
+</footer>
+
+<!-- ===== 4. NETFLIX-STYLE DETAIL MODAL ===== -->
+<div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modal-dialog">
+    <div class="modal-topbar">
+      <div class="modal-title-group">
+        <span id="modalKicker" class="modal-kicker">MODULE DETAIL</span>
+        <h2 id="modalHeading" class="modal-heading">รายละเอียดโปรเจกต์</h2>
+      </div>
+      <button id="modalCloseBtn" class="modal-close" type="button" aria-label="ปิดหน้าต่าง">&times;</button>
+    </div>
+
+    <div class="modal-body">
+
+      <!-- MODAL 1: SYSTEM ARCHITECTURE -->
+      <div id="modal-arch" class="modal-section">
+        <p class="modal-desc">
+          แผนผังการไหลของข้อมูลตั้งแต่จอยเกม Fantech GP12 ผ่าน Python Bridge เข้าสู่เครือข่าย CAN Bus มาตรฐาน ISO 11898 (500 kbps) ระหว่าง Arduino Uno (Gateway) และ Arduino Nano (Custom VCU &amp; BCM State Machine) พร้อมส่งข้อมูลย้อนกลับไปแสดงผลบนหน้าจอ ESP32-2432S028 แบบแยกโดเมนไฟ 3.3V
+        </p>
+        <div class="metrics-grid">
+          <div class="metric-card"><div class="metric-val">ISO 11898</div><div class="metric-lbl">CAN 2.0A (11-bit ID, 500 kbps, 120Ω)</div></div>
+          <div class="metric-card"><div class="metric-val">2 ECU + 1 จอ</div><div class="metric-lbl">Uno Gateway, Custom VCU/BCM, ESP32</div></div>
+          <div class="metric-card"><div class="metric-val">0x100–0x103</div><div class="metric-lbl">4 เฟรม CAN ออกแบบเฉพาะระบบ</div></div>
+          <div class="metric-card"><div class="metric-val">20 Hz / 500 ms</div><div class="metric-lbl">รอบควบคุม 50 ms + Watchdog นิรภัย</div></div>
+        </div>
+        <div class="svg-panel">
+          <svg viewBox="0 0 1120 390" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="แผนผังสถาปัตยกรรมระบบ">
+            <defs>
+              <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#22d3ee"/></marker>
+              <marker id="arr-orange" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f97316"/></marker>
+              <marker id="arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#46d369"/></marker>
+              <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/></marker>
+            </defs>
+            <rect x="18" y="18" width="420" height="354" rx="12" fill="rgba(255,255,255,0.03)" stroke="#333" stroke-dasharray="6 4"/>
+            <text x="34" y="40" fill="#888" font-family="sans-serif" font-size="11.5" font-weight="700">ฝั่งคอมพิวเตอร์ (HOST PC / USB SERIAL)</text>
+            <rect x="466" y="18" width="636" height="354" rx="12" fill="rgba(229,9,20,0.04)" stroke="#333" stroke-dasharray="6 4"/>
+            <text x="484" y="40" fill="#888" font-family="sans-serif" font-size="11.5" font-weight="700">เครือข่ายกล่อง ECU (5V CAN BUS &amp; จอแสดงผล 3.3V)</text>
+
+            <rect x="38" y="72" width="165" height="92" rx="10" fill="#181818" stroke="#38bdf8" stroke-width="1.6"/>
+            <text x="120" y="100" text-anchor="middle" fill="#38bdf8" font-family="sans-serif" font-size="11" font-weight="700">อุปกรณ์รับคำสั่ง</text>
+            <text x="120" y="122" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="13" font-weight="700">Fantech GP12</text>
+            <text x="120" y="143" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="11">จอยเกม Xbox 360</text>
+
+            <rect x="252" y="72" width="170" height="106" rx="10" fill="#181818" stroke="#22d3ee" stroke-width="1.8"/>
+            <text x="337" y="96" text-anchor="middle" fill="#22d3ee" font-family="sans-serif" font-size="11" font-weight="700">โปรแกรมสื่อกลาง PC</text>
+            <text x="337" y="118" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="13" font-weight="700">Python Bridge</text>
+            <text x="337" y="138" text-anchor="middle" fill="#aaa" font-family="monospace" font-size="10.5">pygame + pyserial</text>
+            <text x="337" y="157" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="10.5">วนลูปส่งข้อมูล 20 Hz</text>
+
+            <rect x="492" y="72" width="215" height="114" rx="10" fill="#181818" stroke="#3b82f6" stroke-width="1.8"/>
+            <text x="599" y="96" text-anchor="middle" fill="#60a5fa" font-family="monospace" font-size="11" font-weight="700">ECU #1 // COM8</text>
+            <text x="599" y="118" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="13.5" font-weight="700">Arduino Uno R3</text>
+            <text x="599" y="138" text-anchor="middle" fill="#ccc" font-family="sans-serif" font-size="11">รับคำสั่งคนขับ + CAN Gateway</text>
+            <text x="599" y="157" text-anchor="middle" fill="#aaa" font-family="monospace" font-size="10">MCP2515 #1 + ปุ่มสตาร์ต (D3)</text>
+            <text x="599" y="174" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="10">ส่ง: 0x100 | รับ: 0x101–0x103</text>
+
+            <rect x="866" y="72" width="215" height="114" rx="10" fill="#181818" stroke="#E50914" stroke-width="1.8"/>
+            <text x="973" y="96" text-anchor="middle" fill="#ff6b73" font-family="monospace" font-size="11" font-weight="700">ECU #2 // COM9</text>
+            <text x="973" y="118" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="13.5" font-weight="700">Arduino Nano V3.0</text>
+            <text x="973" y="138" text-anchor="middle" fill="#ccc" font-family="sans-serif" font-size="10.8">Custom VCU &amp; BCM State Machine</text>
+            <text x="973" y="157" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="10.5">คำนวณความเร็ว เกียร์ ไฟ ประตู</text>
+            <text x="973" y="174" text-anchor="middle" fill="#ff8a90" font-family="monospace" font-size="10">รับ: 0x100 | ส่ง: 0x101–0x103</text>
+
+            <rect x="866" y="250" width="215" height="94" rx="10" fill="#181818" stroke="#46d369" stroke-width="1.6"/>
+            <text x="973" y="274" text-anchor="middle" fill="#46d369" font-family="sans-serif" font-size="11" font-weight="700">ชุดไฟสัญญาณจริง</text>
+            <text x="973" y="296" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="13" font-weight="700">Output LEDs (4 ดวง + 220Ω)</text>
+            <text x="973" y="316" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="10.5">D4/D5 เหลือง (ไฟเลี้ยว/ฉุกเฉิน)</text>
+            <text x="973" y="333" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="10.5">D6/D7 แดง (ไฟเบรก/ไฟถอย)</text>
+
+            <rect x="492" y="246" width="265" height="102" rx="10" fill="#181818" stroke="#eab308" stroke-width="1.8"/>
+            <text x="624" y="270" text-anchor="middle" fill="#fde047" font-family="sans-serif" font-size="11" font-weight="700">หน้าปัดแสดงผล // USB 3.3V</text>
+            <text x="624" y="292" text-anchor="middle" fill="#fff" font-family="sans-serif" font-size="13.5" font-weight="700">ESP32-2432S028 (CYD)</text>
+            <text x="624" y="312" text-anchor="middle" fill="#ccc" font-family="sans-serif" font-size="11">หน้าปัดรถ + หน้า CAN Monitor</text>
+            <text x="624" y="331" text-anchor="middle" fill="#aaa" font-family="monospace" font-size="10">LovyanGFX Sprite 8-bit (320×240)</text>
+
+            <line x1="203" y1="118" x2="246" y2="118" stroke="#22d3ee" stroke-width="2.2" marker-end="url(#arr-cyan)"/>
+            <text x="224" y="109" text-anchor="middle" fill="#aaa" font-family="monospace" font-size="10">USB</text>
+            <line x1="422" y1="108" x2="486" y2="108" stroke="#22d3ee" stroke-width="2.2" marker-end="url(#arr-cyan)"/>
+            <text x="454" y="96" text-anchor="middle" fill="#22d3ee" font-family="monospace" font-size="9.5">115200</text>
+            <text x="454" y="84" text-anchor="middle" fill="#aaa" font-family="monospace" font-size="9">J,thr,str,btn</text>
+            <line x1="492" y1="148" x2="428" y2="148" stroke="#f59e0b" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+            <text x="458" y="164" text-anchor="middle" fill="#fbbf24" font-family="monospace" font-size="9">V,... &amp; F,ID,HEX</text>
+
+            <line x1="713" y1="114" x2="860" y2="114" stroke="#f97316" stroke-width="3" marker-start="url(#arr-orange)" marker-end="url(#arr-orange)"/>
+            <line x1="713" y1="138" x2="860" y2="138" stroke="#E50914" stroke-width="3" marker-start="url(#arr-orange)" marker-end="url(#arr-orange)"/>
+            <rect x="722" y="74" width="128" height="30" rx="5" fill="#202020" stroke="#f97316" stroke-width="1"/>
+            <text x="786" y="88" text-anchor="middle" fill="#fdba74" font-family="monospace" font-size="10" font-weight="700">CAN BUS 500 kbps</text>
+            <text x="786" y="100" text-anchor="middle" fill="#ccc" font-family="monospace" font-size="9">CAN_H / CAN_L</text>
+            <text x="786" y="156" text-anchor="middle" fill="#aaa" font-family="sans-serif" font-size="10">ปลายสาย 120Ω (J1 × 2)</text>
+            <text x="786" y="171" text-anchor="middle" fill="#777" font-family="sans-serif" font-size="9.5">เชื่อมแค่ GND ร่วม</text>
+
+            <line x1="973" y1="186" x2="973" y2="244" stroke="#46d369" stroke-width="2.2" marker-end="url(#arr-green)"/>
+            <text x="1032" y="218" text-anchor="middle" fill="#46d369" font-family="monospace" font-size="10">GPIO D4–D7</text>
+
+            <path d="M 337 178 L 337 297 L 486 297" fill="none" stroke="#f59e0b" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+            <rect x="258" y="252" width="160" height="38" rx="5" fill="#181818" stroke="#333"/>
+            <text x="338" y="268" text-anchor="middle" fill="#fde68a" font-family="monospace" font-size="9.5">USB Serial 115200</text>
+            <text x="338" y="282" text-anchor="middle" fill="#aaa" font-family="monospace" font-size="9">D,... | F,ID,HEX | P,0/1</text>
+          </svg>
+        </div>
+
+        <div class="logic-grid">
+          <div class="logic-card">
+            <h3>Custom VCU &amp; BCM State Machine (Simplified Automotive Interlock Logic)</h3>
+            <ul>
+              <li><strong>Shift &amp; Safety Interlock:</strong> จำลองหลักความปลอดภัยพื้นฐานของเกียร์อัตโนมัติ ต้องเหยียบเบรก (<code>throttle &lt;= -20</code>) ก่อนเปลี่ยนเกียร์, สตาร์ตเครื่องได้เฉพาะเกียร์ <code>P/N</code>, ดับเครื่องและเปิดประตูได้เฉพาะตอนรถจอด (<code>speed &lt;= 1 km/h</code>)</li>
+              <li><strong>Linear Longitudinal Speed Model:</strong> คำนวณความเร็วแบบเชิงเส้น (<code>speedKmh</code>) อัตราเร่ง <code>30 km/h/s</code>, ปล่อยไหล <code>10 km/h/s</code>, เบรก <code>60 km/h/s</code>, จำกัดเกียร์ <code>D</code> สูงสุด <code>360 km/h</code> และเกียร์ <code>R</code> สูงสุด <code>20 km/h</code> (ไม่ได้จำลองแรงบิดมอเตอร์เป็น Nm หรือ Regenerative Braking)</li>
+              <li><strong>Fail-Safe Watchdog:</strong> ตัดคันเร่งเป็น <code>0</code> อัตโนมัติเมื่อขาดสัญญาณ CAN <code>0x100</code> เกิน <code>500 ms</code> พร้อมแจ้งเตือน <code>NO DATA</code> / <code>CAN LOST</code> บนจอ ESP32</li>
+            </ul>
+          </div>
+          <div class="logic-card std-card">
+            <h3>มาตรฐานการสื่อสารและขอบเขตระบบ (Standards &amp; Scope)</h3>
+            <ul>
+              <li><strong>CAN Bus Standard:</strong> อ้างอิงมาตรฐาน <code>ISO 11898</code> (CAN 2.0A Standard 11-bit ID, <code>500 kbps</code>, ตัวต้านทานปลายสาย <code>120Ω</code> ทั้งสองฝั่ง) ทำงานจริงผ่านชิป MCP2515 (8 MHz) + TJA1050</li>
+              <li><strong>Custom Application Layer:</strong> ออกแบบเฟรม <code>0x100–0x103</code> แบบ Bit-Packing สำหรับจำลองการสื่อสารระดับโต๊ะทดลอง</li>
+              <li><strong>ขอบเขตชัดเจน (Technical Honesty):</strong> ไม่ได้รวมระบบแรงดันสูงของรถ EV จริง เช่น High Voltage Relay (SMR), Pre-charge, Immobilizer หรือ Traction Control (TCS)</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL 2: INTERACTIVE CIRCUIT SIMULATOR -->
+      <div id="modal-sim" class="modal-section">
+        <p class="modal-desc">
+          โหมด Read-Only ล็อกตำแหน่งวงจร: ชี้เมาส์ที่สายไฟหรือบอร์ดเพื่อดูขาเชื่อมต่อ, <strong>คลิกที่ปุ่มสีฟ้าบน Breadboard</strong> เพื่อติด/ดับเครื่องยนต์ และ<strong>คลิกหน้าจอ ESP32</strong> เพื่อสลับดูหน้าปัดรถกับหน้า CAN Monitor
+        </p>
+
+        <div class="sim-box">
+          <div class="sim-toolbar">
+            <div class="sim-toolbar-left">
+              <button id="btnSimToggle" class="btn btn-start" type="button">&#9654; เริ่มจำลอง (Start Simulation)</button>
+              <span id="simStatusPill" class="sim-status-pill">
+                <span class="sim-status-dot"></span>
+                <span id="simStatusText">หยุดทำงาน</span>
+              </span>
+            </div>
+            <div class="sim-toolbar-right">
+              <button id="btnSwitchPage" class="btn" type="button">สลับหน้าจอ (Start)</button>
+              <button id="btnFaultCan" class="btn" type="button">จำลองสาย CAN ขาด</button>
+              <button id="btnFaultPc" class="btn" type="button">จำลองคอมหลุด</button>
+            </div>
+          </div>
+
+          <div class="bench-stage">
+            <div class="bench-layout">
+              <div class="circuit-svg-host">
+                <svg id="circuitSvg" viewBox="0 0 820 430" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="วงจรจำลอง CAN Bus โต้ตอบได้">
+                  <defs>
+                    <filter id="glowYellow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4.5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                    <filter id="glowRed" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4.5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                    <filter id="glowGreen" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+                  </defs>
+
+                  <!-- Uno SPI Wires -->
+                  <g>
+                    <path class="hoverable" data-title="สายไฟเลี้ยง 5V (Uno)" data-route="Arduino Uno 5V ↔ MCP2515 #1 VCC" data-desc="ไฟเลี้ยง 5V จาก USB ของ Uno เท่านั้น ห้ามเชื่อมกับ 5V ของ Nano" d="M 218 82 L 266 82 L 266 76 L 308 76" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สายกราวด์ GND (Uno)" data-route="Arduino Uno GND ↔ MCP2515 #1 GND" data-desc="กราวด์อ้างอิงสำหรับโมดูล MCP2515 ตัวที่ 1" d="M 218 96 L 274 96 L 274 92 L 308 92" fill="none" stroke="#475569" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สาย SPI Chip Select (CS)" data-route="Arduino Uno D10 ↔ MCP2515 #1 CS" data-desc="ขาเลือกชิป MCP2515 #1 บนบัส SPI" d="M 218 110 L 280 110 L 280 108 L 308 108" fill="none" stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สาย SPI MOSI (SI)" data-route="Arduino Uno D11 ↔ MCP2515 #1 SI" data-desc="สายส่งข้อมูลจาก Uno ไปยัง MCP2515 #1" d="M 218 124 L 308 124" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สาย SPI MISO (SO)" data-route="Arduino Uno D12 ↔ MCP2515 #1 SO" data-desc="สายรับข้อมูลจาก MCP2515 #1 กลับเข้า Uno" d="M 218 138 L 308 138" fill="none" stroke="#eab308" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สายสัญญาณนาฬิกา SPI (SCK)" data-route="Arduino Uno D13 ↔ MCP2515 #1 SCK" data-desc="สายสัญญาณนาฬิกา SPI" d="M 218 152 L 308 152" fill="none" stroke="#a855f7" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สายขัดจังหวะ CAN (INT)" data-route="Arduino Uno D2 ↔ MCP2515 #1 INT" data-desc="Active-LOW แจ้งเตือนเมื่อมี CAN Frame เข้ามา" d="M 218 166 L 308 166" fill="none" stroke="#06b6d4" stroke-width="2.6" stroke-linecap="round"/>
+                  </g>
+
+                  <!-- Blue Engine Button Wires -->
+                  <g>
+                    <path class="hoverable" data-title="สายสัญญาณปุ่มสตาร์ตเครื่อง" data-route="Arduino Uno D3 ↔ ปุ่มสีฟ้า ขา 1" data-desc="ตั้งค่า INPUT_PULLUP เมื่อกดจะดึงลง GND เพื่อติด/ดับเครื่อง" d="M 102 222 L 102 288 L 138 288" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สายกราวด์ปุ่มสตาร์ตเครื่อง" data-route="Arduino Uno GND ↔ ปุ่มสีฟ้า ขา 2" data-desc="ต่อลง GND ของ Uno" d="M 142 222 L 142 264 L 188 264 L 188 288" fill="none" stroke="#475569" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                  </g>
+
+                  <!-- CAN Bus Differential Wires -->
+                  <g>
+                    <path class="hoverable" data-title="สาย CAN_H (สีส้ม)" data-route="MCP2515 #1 J3(H) ↔ MCP2515 #2 J3(H)" data-desc="สาย Differential High ความเร็ว 500 kbps" d="M 412 104 L 486 104" fill="none" stroke="#f97316" stroke-width="4" stroke-linecap="round"/>
+                    <path id="pulseCanH" class="can-pulse-line" d="M 412 104 L 486 104" fill="none" stroke="#fef08a" stroke-width="3.2" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สาย CAN_L (สีแดง)" data-route="MCP2515 #1 J3(L) ↔ MCP2515 #2 J3(L)" data-desc="สาย Differential Low ความเร็ว 500 kbps" d="M 412 132 L 486 132" fill="none" stroke="#ef4444" stroke-width="4" stroke-linecap="round"/>
+                    <path id="pulseCanL" class="can-pulse-line" d="M 486 132 L 412 132" fill="none" stroke="#fed7aa" stroke-width="3.2" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สายกราวด์ร่วม (Common GND)" data-route="Arduino Uno GND ↔ Arduino Nano GND" data-desc="เชื่อมเฉพาะ GND อ้างอิงระหว่างสองบอร์ด (แยก 5V เด็ดขาด)" d="M 360 186 L 360 226 L 538 226 L 538 186" fill="none" stroke="#64748b" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+                    <text x="449" y="218" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="9.5">GND ร่วม (ห้ามเชื่อม 5V)</text>
+                  </g>
+
+                  <!-- Nano SPI Wires -->
+                  <g>
+                    <path class="hoverable" data-title="สายไฟเลี้ยง 5V (Nano)" data-route="Arduino Nano 5V ↔ MCP2515 #2 VCC" data-desc="ไฟเลี้ยง 5V จาก USB ของ Nano เท่านั้น" d="M 590 76 L 648 76" fill="none" stroke="#ef4444" stroke-width="3" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สายกราวด์ GND (Nano)" data-route="Arduino Nano GND ↔ MCP2515 #2 GND" data-desc="กราวด์อ้างอิงของ MCP2515 #2" d="M 590 92 L 648 92" fill="none" stroke="#475569" stroke-width="3" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สาย SPI Chip Select (CS)" data-route="Arduino Nano D10 ↔ MCP2515 #2 CS" data-desc="ขาเลือกชิป MCP2515 #2" d="M 590 108 L 648 108" fill="none" stroke="#3b82f6" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สาย SPI MOSI (SI)" data-route="Arduino Nano D11 ↔ MCP2515 #2 SI" data-desc="สายส่งข้อมูล SPI จาก Nano" d="M 590 124 L 648 124" fill="none" stroke="#22c55e" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สาย SPI MISO (SO)" data-route="Arduino Nano D12 ↔ MCP2515 #2 SO" data-desc="สายรับข้อมูล SPI เข้า Nano" d="M 590 138 L 648 138" fill="none" stroke="#eab308" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สายสัญญาณนาฬิกา SPI (SCK)" data-route="Arduino Nano D13 ↔ MCP2515 #2 SCK" data-desc="สายนาฬิกา SPI ของ Nano" d="M 590 152 L 648 152" fill="none" stroke="#a855f7" stroke-width="2.6" stroke-linecap="round"/>
+                    <path class="hoverable" data-title="สายขัดจังหวะ CAN (INT)" data-route="Arduino Nano D2 ↔ MCP2515 #2 INT" data-desc="แจ้งเตือน Nano เมื่อได้รับเฟรม 0x100" d="M 590 166 L 648 166" fill="none" stroke="#06b6d4" stroke-width="2.6" stroke-linecap="round"/>
+                  </g>
+
+                  <!-- LED Wires -->
+                  <g>
+                    <path class="hoverable" data-title="สายไฟเลี้ยวซ้าย (D4)" data-route="Nano D4 → 220Ω → LED เหลืองซ้าย → GND" data-desc="กะพริบทุก 400 ms เมื่อเปิดไฟเลี้ยวซ้ายหรือไฟฉุกเฉิน" d="M 678 214 L 678 244 L 560 244 L 560 296" fill="none" stroke="#facc15" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สายไฟเลี้ยวขวา (D5)" data-route="Nano D5 → 220Ω → LED เหลืองขวา → GND" data-desc="กะพริบทุก 400 ms เมื่อเปิดไฟเลี้ยวขวาหรือไฟฉุกเฉิน" d="M 698 214 L 698 256 L 626 256 L 626 296" fill="none" stroke="#eab308" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สายไฟท้ายซ้าย (D6)" data-route="Nano D6 → 220Ω → LED แดงซ้าย → GND" data-desc="ติดเมื่อเหยียบเบรก (≤ -20) หรืออยู่เกียร์ R" d="M 718 214 L 718 268 L 692 268 L 692 296" fill="none" stroke="#ef4444" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <path class="hoverable" data-title="สายไฟท้ายขวา (D7)" data-route="Nano D7 → 220Ω → LED แดงขวา → GND" data-desc="ติดเมื่อเหยียบเบรก (≤ -20) หรืออยู่เกียร์ R" d="M 738 214 L 738 268 L 758 268 L 758 296" fill="none" stroke="#dc2626" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  </g>
+
+                  <!-- Arduino Uno R3 -->
+                  <g class="hoverable" data-title="Arduino Uno R3 (ECU #1)" data-route="USB COM8 (115200 baud) → SPI MCP2515 #1" data-desc="กล่องรับคำสั่งคนขับและ CAN Gateway ส่ง 0x100 ทุก 50 ms และรับ 0x101–0x103 กลับคอม">
+                    <rect x="24" y="42" width="194" height="180" rx="8" fill="#0f5c7a" stroke="#38bdf8" stroke-width="1.8"/>
+                    <rect x="14" y="64" width="22" height="32" rx="2" fill="#94a3b8" stroke="#475569"/>
+                    <rect x="14" y="168" width="24" height="28" rx="2" fill="#1e293b" stroke="#475569"/>
+                    <rect x="64" y="138" width="92" height="26" rx="2" fill="#1e293b" stroke="#64748b"/>
+                    <text x="110" y="155" text-anchor="middle" fill="#94a3b8" font-family="monospace" font-size="8.5">ATMEGA328P-PU</text>
+                    <text x="118" y="66" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="13" font-weight="700">ARDUINO UNO R3</text>
+                    <text x="118" y="81" text-anchor="middle" fill="#bae6fd" font-family="monospace" font-size="9.5">DRIVER GATEWAY (COM8)</text>
+                    <circle id="unoPwrLed" cx="56" cy="94" r="4.5" fill="#14532d" stroke="#0f172a"/>
+                    <text x="66" y="97" fill="#cbd5e1" font-family="monospace" font-size="8">ON</text>
+                    <g font-family="monospace" font-size="8.5" fill="#e2e8f0" text-anchor="end">
+                      <text x="210" y="85">5V</text><text x="210" y="99">GND</text><text x="210" y="113">D10</text>
+                      <text x="210" y="127">D11</text><text x="210" y="141">D12</text><text x="210" y="155">D13</text><text x="210" y="169">D2</text>
+                    </g>
+                    <text x="102" y="214" text-anchor="middle" fill="#38bdf8" font-family="monospace" font-size="8.5">D3</text>
+                    <text x="142" y="214" text-anchor="middle" fill="#cbd5e1" font-family="monospace" font-size="8.5">GND</text>
+                  </g>
+
+                  <!-- Blue Engine Button -->
+                  <g id="blueButtonGroup" class="clickable-btn hoverable" data-title="ปุ่มสีฟ้า Engine Start/Stop (คลิกได้)" data-route="Arduino Uno D3 ↔ GND (INPUT_PULLUP)" data-desc="คลิกที่ตัวปุ่มเพื่อติด/ดับเครื่องยนต์ (สตาร์ตได้ใน P/N ดับได้เมื่อรถจอด ≤ 1 km/h)">
+                    <rect x="78" y="274" width="166" height="122" rx="8" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
+                    <line x1="88" y1="286" x2="234" y2="286" stroke="#ef4444" stroke-width="1.5" opacity="0.7"/>
+                    <line x1="88" y1="384" x2="234" y2="384" stroke="#3b82f6" stroke-width="1.5" opacity="0.7"/>
+                    <rect x="132" y="302" width="58" height="58" rx="6" fill="#334155" stroke="#0f172a" stroke-width="2"/>
+                    <circle id="blueBtnCap" cx="161" cy="331" r="20" fill="#2563eb" stroke="#93c5fd" stroke-width="2.5"/>
+                    <text x="161" y="334" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="8.5" font-weight="700">START</text>
+                    <text x="161" y="376" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-size="9.5" font-weight="700">คลิก: ปุ่มสตาร์ตเครื่อง (D3)</text>
+                  </g>
+
+                  <!-- MCP2515 #1 -->
+                  <g class="hoverable" data-title="โมดูล MCP2515 #1 (8 MHz)" data-route="Uno SPI ↔ CAN_H / CAN_L" data-desc="ตัวควบคุม CAN + TJA1050 เสียบจัมเปอร์ J1 (120Ω) ปลายสายแล้ว">
+                    <rect x="308" y="56" width="104" height="130" rx="6" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.6"/>
+                    <text x="360" y="73" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="9.5" font-weight="700">MCP2515 #1</text>
+                    <text x="360" y="85" text-anchor="middle" fill="#93c5fd" font-family="monospace" font-size="8">8.000 MHz</text>
+                    <rect x="336" y="96" width="32" height="44" rx="2" fill="#0f172a" stroke="#475569"/>
+                    <text x="352" y="121" text-anchor="middle" fill="#64748b" font-family="monospace" font-size="6.5">MCP</text>
+                    <rect x="376" y="148" width="24" height="14" rx="2" fill="#eab308" stroke="#713f12"/>
+                    <text x="388" y="158" text-anchor="middle" fill="#0f172a" font-family="monospace" font-size="7.5" font-weight="700">J1</text>
+                    <text x="360" y="177" text-anchor="middle" fill="#fde047" font-family="monospace" font-size="7.5">120Ω TERM</text>
+                    <rect x="394" y="94" width="18" height="48" rx="2" fill="#22c55e" stroke="#14532d"/>
+                    <text x="403" y="108" text-anchor="middle" fill="#052e16" font-family="monospace" font-size="8" font-weight="700">H</text>
+                    <text x="403" y="135" text-anchor="middle" fill="#052e16" font-family="monospace" font-size="8" font-weight="700">L</text>
+                  </g>
+
+                  <!-- MCP2515 #2 -->
+                  <g class="hoverable" data-title="โมดูล MCP2515 #2 (8 MHz)" data-route="CAN_H / CAN_L ↔ Nano SPI" data-desc="ตัวควบคุม CAN ของฝั่ง Nano เสียบจัมเปอร์ J1 (120Ω) ปลายสายแล้ว">
+                    <rect x="486" y="56" width="104" height="130" rx="6" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.6"/>
+                    <text x="538" y="73" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="9.5" font-weight="700">MCP2515 #2</text>
+                    <text x="538" y="85" text-anchor="middle" fill="#93c5fd" font-family="monospace" font-size="8">8.000 MHz</text>
+                    <rect x="530" y="96" width="32" height="44" rx="2" fill="#0f172a" stroke="#475569"/>
+                    <text x="546" y="121" text-anchor="middle" fill="#64748b" font-family="monospace" font-size="6.5">MCP</text>
+                    <rect x="498" y="148" width="24" height="14" rx="2" fill="#eab308" stroke="#713f12"/>
+                    <text x="510" y="158" text-anchor="middle" fill="#0f172a" font-family="monospace" font-size="7.5" font-weight="700">J1</text>
+                    <text x="538" y="177" text-anchor="middle" fill="#fde047" font-family="monospace" font-size="7.5">120Ω TERM</text>
+                    <rect x="486" y="94" width="18" height="48" rx="2" fill="#22c55e" stroke="#14532d"/>
+                    <text x="495" y="108" text-anchor="middle" fill="#052e16" font-family="monospace" font-size="8" font-weight="700">H</text>
+                    <text x="495" y="135" text-anchor="middle" fill="#052e16" font-family="monospace" font-size="8" font-weight="700">L</text>
+                  </g>
+
+                  <!-- Arduino Nano V3.0 -->
+                  <g class="hoverable" data-title="Arduino Nano V3.0 (ECU #2)" data-route="USB COM9 → SPI MCP2515 #2 + GPIO D4–D7" data-desc="สมองควบคุมรถ (VCU + BCM) คำนวณความเร็ว เกียร์ Interlock ไฟ ประตู และขับ LED 4 ดวง">
+                    <rect x="648" y="42" width="148" height="172" rx="8" fill="#1d4ed8" stroke="#60a5fa" stroke-width="1.8"/>
+                    <rect x="704" y="34" width="36" height="14" rx="2" fill="#94a3b8" stroke="#475569"/>
+                    <rect x="704" y="106" width="36" height="36" rx="2" fill="#0f172a" stroke="#64748b" transform="rotate(45 722 124)"/>
+                    <text x="722" y="66" text-anchor="middle" fill="#ffffff" font-family="sans-serif" font-size="12" font-weight="700">ARDUINO NANO</text>
+                    <text x="722" y="80" text-anchor="middle" fill="#bfdbfe" font-family="monospace" font-size="8.5">VCU + BCM (COM9)</text>
+                    <circle id="nanoPwrLed" cx="768" cy="64" r="4.5" fill="#14532d" stroke="#0f172a"/>
+                    <g font-family="monospace" font-size="8" fill="#e2e8f0">
+                      <text x="654" y="79">5V</text><text x="654" y="95">GND</text><text x="654" y="111">D10</text>
+                      <text x="654" y="127">D11</text><text x="654" y="141">D12</text><text x="654" y="155">D13</text><text x="654" y="169">D2</text>
+                    </g>
+                    <g font-family="monospace" font-size="8" fill="#fde047" text-anchor="middle">
+                      <text x="678" y="206">D4</text><text x="698" y="206">D5</text><text x="718" y="206">D6</text><text x="738" y="206">D7</text>
+                    </g>
+                  </g>
+
+                  <!-- LED Breadboard -->
+                  <g>
+                    <rect x="518" y="286" width="284" height="122" rx="8" fill="#e2e8f0" stroke="#94a3b8" stroke-width="2"/>
+                    <line x1="530" y1="392" x2="790" y2="392" stroke="#3b82f6" stroke-width="2"/>
+                    <text x="660" y="404" text-anchor="middle" fill="#1e293b" font-family="sans-serif" font-size="8.8" font-weight="700">ราง GND ร่วม (ตัวต้านทาน 220Ω × 4)</text>
+                    <g class="hoverable" data-title="หลอด LED ไฟเลี้ยวซ้าย (D4)" data-route="Nano D4 → 220Ω → LED เหลืองซ้าย → GND" data-desc="กะพริบทุก 400 ms เมื่อเปิดไฟเลี้ยวซ้ายหรือไฟฉุกเฉิน">
+                      <rect x="554" y="346" width="12" height="28" rx="2" fill="#d97706" stroke="#78350f"/>
+                      <line x1="560" y1="374" x2="560" y2="392" stroke="#334155" stroke-width="2"/>
+                      <circle id="ledD4" cx="560" cy="322" r="14" fill="#525225" stroke="#334155" stroke-width="2"/>
+                      <text x="560" y="302" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-size="9" font-weight="700">D4 ซ้าย</text>
+                    </g>
+                    <g class="hoverable" data-title="หลอด LED ไฟเลี้ยวขวา (D5)" data-route="Nano D5 → 220Ω → LED เหลืองขวา → GND" data-desc="กะพริบทุก 400 ms เมื่อเปิดไฟเลี้ยวขวาหรือไฟฉุกเฉิน">
+                      <rect x="620" y="346" width="12" height="28" rx="2" fill="#d97706" stroke="#78350f"/>
+                      <line x1="626" y1="374" x2="626" y2="392" stroke="#334155" stroke-width="2"/>
+                      <circle id="ledD5" cx="626" cy="322" r="14" fill="#525225" stroke="#334155" stroke-width="2"/>
+                      <text x="626" y="302" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-size="9" font-weight="700">D5 ขวา</text>
+                    </g>
+                    <g class="hoverable" data-title="หลอด LED ไฟท้ายซ้าย (D6)" data-route="Nano D6 → 220Ω → LED แดงซ้าย → GND" data-desc="ติดเมื่อเหยียบเบรก (≤ -20) หรือเข้าเกียร์ถอยหลัง R">
+                      <rect x="686" y="346" width="12" height="28" rx="2" fill="#d97706" stroke="#78350f"/>
+                      <line x1="692" y1="374" x2="692" y2="392" stroke="#334155" stroke-width="2"/>
+                      <circle id="ledD6" cx="692" cy="322" r="14" fill="#522525" stroke="#334155" stroke-width="2"/>
+                      <text x="692" y="302" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-size="9" font-weight="700">D6 ท้ายซ้าย</text>
+                    </g>
+                    <g class="hoverable" data-title="หลอด LED ไฟท้ายขวา (D7)" data-route="Nano D7 → 220Ω → LED แดงขวา → GND" data-desc="ติดเมื่อเหยียบเบรก (≤ -20) หรือเข้าเกียร์ถอยหลัง R">
+                      <rect x="752" y="346" width="12" height="28" rx="2" fill="#d97706" stroke="#78350f"/>
+                      <line x1="758" y1="374" x2="758" y2="392" stroke="#334155" stroke-width="2"/>
+                      <circle id="ledD7" cx="758" cy="322" r="14" fill="#522525" stroke="#334155" stroke-width="2"/>
+                      <text x="758" y="302" text-anchor="middle" fill="#0f172a" font-family="sans-serif" font-size="9" font-weight="700">D7 ท้ายขวา</text>
+                    </g>
+                  </g>
+                </svg>
+              </div>
+
+              <!-- Isolated ESP32 CYD Display -->
+              <div class="cyd-housing hoverable" data-title="จอ ESP32-2432S028 (CYD 320×240)" data-route="Python Bridge → USB Serial (115200 baud)" data-desc="จอ 3.3V แยกสาย USB จาก Uno/Nano คลิกที่หน้าจอเพื่อสลับระหว่างหน้าปัดรถกับหน้า CAN Monitor">
+                <div class="cyd-header">
+                  <span>ESP32-2432S028 (CYD)</span>
+                  <span class="cyd-usb-tag">USB 3.3V แยกอิสระ</span>
+                </div>
+                <div id="cydScreenBezel" class="cyd-screen-bezel" title="คลิกเพื่อสลับหน้าปัด / CAN Monitor">
+                  <canvas id="cydCanvas" width="320" height="240"></canvas>
+                </div>
+                <div class="cyd-footer">
+                  <span id="cydPageLabel">หน้า 1/2: หน้าปัดรถ</span>
+                  <span>คลิกหน้าจอเพื่อสลับหน้า</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Virtual Gamepad Panel -->
+          <div class="control-deck">
+            <div class="ctrl-group">
+              <div class="ctrl-title"><span>เครื่องยนต์และเกียร์อัตโนมัติ</span><span id="gearReadout">เกียร์: P</span></div>
+              <div class="btn-row">
+                <button id="btnEngine" class="btn" type="button">สตาร์ต / ดับเครื่อง</button>
+                <button id="btnBrakeHold" class="btn" type="button">เหยียบเบรกค้าง</button>
+              </div>
+              <div class="btn-row">
+                <button id="btnGearP" class="btn btn-active-cyan" type="button">P</button>
+                <button id="btnGearR" class="btn" type="button">R</button>
+                <button id="btnGearN" class="btn" type="button">N</button>
+                <button id="btnGearD" class="btn" type="button">D</button>
+              </div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-title"><span>แป้นคันเร่ง / เบรก (-100..100)</span><span id="pedalReadout">0% (ปล่อยไหล)</span></div>
+              <div>
+                <input id="pedalSlider" type="range" min="-100" max="100" value="0" step="1">
+                <div class="slider-labels"><span>-100 เบรก</span><span>0 ปล่อย</span><span>+100 เร่ง</span></div>
+              </div>
+              <div class="btn-row">
+                <button id="btnPedalZero" class="btn" type="button">ปล่อยแป้น (0)</button>
+                <button id="btnFullThrottle" class="btn" type="button">เร่งเต็มที่ (+100)</button>
+              </div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-title"><span>ไฟสัญญาณและประตู (BCM)</span><span id="speedReadout">0 km/h</span></div>
+              <div class="btn-row">
+                <button id="btnSigLeft" class="btn" type="button">เลี้ยวซ้าย</button>
+                <button id="btnSigRight" class="btn" type="button">เลี้ยวขวา</button>
+                <button id="btnHazard" class="btn" type="button">ไฟฉุกเฉิน</button>
+              </div>
+              <div class="btn-row">
+                <button id="btnDoorL" class="btn" type="button">ประตูซ้าย</button>
+                <button id="btnDoorR" class="btn" type="button">ประตูขวา</button>
+                <button id="btnHood" class="btn" type="button">ฝากระโปรง</button>
+                <button id="btnTrunk" class="btn" type="button">ฝาท้าย</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Serial Log + Safety Note -->
+          <div class="serial-bar">
+            <div>
+              <div class="ctrl-title" style="margin-bottom:5px;">
+                <span>Serial Monitor จาก Nano (115200 baud)</span>
+                <button id="btnClearLog" class="btn" type="button" style="padding:2px 8px;font-size:0.7rem;">ล้าง</button>
+              </div>
+              <div id="serialConsole" class="serial-console">
+                <div class="log-line info">[พร้อมทำงาน] กดปุ่ม "เริ่มจำลอง (Start Simulation)" เพื่อเริ่มระบบ</div>
+              </div>
+            </div>
+            <div class="safety-box">
+              <strong>คำเตือนความปลอดภัยทางไฟฟ้า (Engineering Safety Note)</strong>
+              <div>1. <strong>ห้ามต่อขา 5V ของ Uno และ Nano ถึงกันเด็ดขาด</strong> เชื่อมกันเฉพาะ <code>CAN_H</code>, <code>CAN_L</code> และ <code>GND</code> เท่านั้น</div>
+              <div>2. <strong>ห้ามต่อ 5V เข้าจอ ESP32-2432S028 (3.3V) โดยตรง</strong> ส่งข้อมูลผ่านสาย USB ของคอมเท่านั้น</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL 3: 9-CASE TEST WALKTHROUGH -->
+      <div id="modal-guide" class="modal-section">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.75rem;margin-bottom:1.1rem;">
+          <p class="modal-desc" style="margin-bottom:0;">
+            คู่มือทดสอบการทำงานของระบบจำลองครบทั้ง 9 กรณี ตั้งแต่การเปิดเครื่อง Interlock ความปลอดภัย ไปจนถึงการถอดรหัส CAN Frame และ Watchdog
+          </p>
+          <button type="button" class="btn btn-nf-red" data-open-modal="modal-sim">&#9654; ทดลองในวงจรจำลอง (Try in Simulator)</button>
+        </div>
+
+        <div class="guide-grid">
+          <div class="guide-card"><span class="guide-num">กรณีที่ 1</span><h3>เปิดเครื่องและทดสอบ LED</h3><p>กด <code>&#9654; เริ่มจำลอง</code> &rarr; ไฟ Power ติด, LED 4 ดวงบน Nano ติดทดสอบทีละดวง (<code>D4&rarr;D7</code>) และจอขึ้น <code>CAN OK</code></p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 2</span><h3>ติด/ดับเครื่อง + Interlock</h3><p>กด <strong>ปุ่มสีฟ้าบน Breadboard</strong> ที่เกียร์ <code>P</code> &rarr; <code>ENGINE</code> เป็นสีเขียว หากลองดับเครื่องขณะวิ่งจะแจ้ง <code>!! STOP THE CAR FIRST</code></p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 3</span><h3>เกียร์ออโต้ + เงื่อนไขเบรก</h3><p>กด <code>D</code> ไม่เหยียบเบรก &rarr; แจ้ง <code>!! PRESS BRAKE FIRST</code> จากนั้นกด <code>เหยียบเบรกค้าง</code> (ไฟแดงติด) แล้วกด <code>D</code> สำเร็จ</p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 4</span><h3>เร่ง ปล่อยไหล และเบรก (0–360)</h3><p>ลากคันเร่งขวา &rarr; ไต่ถึง <code>360 km/h</code> (Cyan&rarr;Orange&rarr;Red), ปล่อยไหลลด <code>10 km/h/s</code>, เบรก <code>60 km/h/s</code></p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 5</span><h3>เกียร์ถอยหลัง (จำกัด 20 km/h)</h3><p>หยุดรถ &rarr; <code>เหยียบเบรกค้าง</code> &rarr; กด <code>R</code> &rarr; ไฟแดง <code>D6/D7</code> ติดค้าง (<code>0x102</code> bit 2) และจำกัดความเร็วไม่เกิน <code>20 km/h</code></p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 6</span><h3>ไฟเลี้ยวและไฟฉุกเฉิน</h3><p>กด <code>เลี้ยวซ้าย</code> / <code>เลี้ยวขวา</code> / <code>ไฟฉุกเฉิน</code> &rarr; LED เหลือง <code>D4/D5</code> และลูกศรบนจอกะพริบทุก <code>400 ms</code></p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 7</span><h3>ประตู 4 บาน + ล็อกความเร็ว</h3><p>เปิดประตู/ฝากระโปรง/ฝาท้ายขณะจอด &rarr; รูปรถขึ้นสีแดงพร้อม <code>DOOR OPEN</code> ถ้ากดขณะวิ่งแจ้ง <code>!! STOP THE CAR FIRST</code></p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 8</span><h3>หน้าจอ CAN Bus Monitor</h3><p>คลิกหน้าจอ ESP32 สลับไปหน้า <code>CAN MONITOR</code> &rarr; ดูเฟรม <code>0x100–0x103</code>, ค่า <code>HEX/DEC</code> และฐานสอง 8-bit ไฮไลต์สีเขียว</p></div>
+          <div class="guide-card"><span class="guide-num">กรณีที่ 9</span><h3>ทดสอบ Watchdog สายหลุด</h3><p>กด <code>จำลองสาย CAN ขาด</code> หรือ <code>จำลองคอมหลุด</code> &rarr; ตัดคันเร่งเป็น 0 อัตโนมัติหลัง 500 ms และจอขึ้น <code>CAN LOST</code> / <code>NO DATA</code></p></div>
+        </div>
+      </div>
+
+      <!-- MODAL 4: CAN BUS PROTOCOL (DBC) -->
+      <div id="modal-dbc" class="modal-section">
+        <p class="modal-desc">
+          ข้อกำหนดโปรโตคอล CAN Bus อ้างอิงมาตรฐาน <strong>ISO 11898</strong> (CAN 2.0A Standard 11-bit ID, ความเร็ว 500 kbps, 120Ω Termination) ออกแบบการจัดเรียงระดับบิต (Bit-Packing) ครบทั้ง 4 เฟรม
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>CAN ID &amp; ชื่อเฟรม</th><th>ทิศทาง</th><th>รอบส่ง / DLC</th><th>โครงสร้างข้อมูล (Byte / Bit Allocation)</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="can-id-pill id-tx">0x100 DRIVER</span></td>
+                <td>Uno &rarr; Nano</td>
+                <td>50 ms (20 Hz)<br>DLC: 6 bytes</td>
+                <td>
+                  <ul class="bit-list">
+                    <li><code>Byte 0</code> คันเร่ง/เบรก (<code>int8</code> -100..100; &le; -20 = เบรก)</li>
+                    <li><code>Byte 1</code> มุมเลี้ยว (<code>int8</code> -100..100; บวก = ขวา)</li>
+                    <li><code>Byte 2</code> ปุ่มกด Bitmask: <code>b0–3</code> A/B/X/Y, <code>b4</code> LB/LT, <code>b5</code> RB/RT, <code>b6</code> ปุ่มสีฟ้า, <code>b7</code> Select</li>
+                    <li><code>Byte 3</code> D-Pad Bitmask: <code>b0</code> ฝากระโปรง, <code>b1</code> ฝาท้าย, <code>b2</code> ประตูซ้าย, <code>b3</code> ประตูขวา</li>
+                    <li><code>Byte 4</code> สถานะ PC Link (<code>1</code>=ปกติ, <code>0</code>=หลุด) | <code>Byte 5</code> Rolling Counter</li>
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="can-id-pill id-rx">0x101 VEHICLE</span></td>
+                <td>Nano &rarr; Uno</td>
+                <td>100 ms (10 Hz)<br>DLC: 5 bytes</td>
+                <td>
+                  <ul class="bit-list">
+                    <li><code>Byte 0–1</code> ความเร็วรถ (<code>uint16</code> Big-Endian, 0–360 km/h)</li>
+                    <li><code>Byte 2</code> เกียร์ (<code>0</code>=P, <code>1</code>=R, <code>2</code>=N, <code>3</code>=D) | <code>Byte 3</code> เครื่องยนต์ (<code>0</code>=OFF, <code>1</code>=ON)</li>
+                    <li><code>Byte 4</code> ธงเตือนสิ่งกีดขวาง (จองไว้สำหรับเซนเซอร์ HC-SR04)</li>
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="can-id-pill id-rx">0x102 LIGHTS</span></td>
+                <td>Nano &rarr; Uno</td>
+                <td>100 ms (10 Hz)<br>DLC: 1 byte</td>
+                <td>
+                  <ul class="bit-list">
+                    <li><code>b0</code> เลี้ยวซ้าย, <code>b1</code> เลี้ยวขวา, <code>b2</code> ไฟถอย, <code>b3</code> ไฟเบรก, <code>b4</code> ไฟฉุกเฉิน</li>
+                  </ul>
+                </td>
+              </tr>
+              <tr>
+                <td><span class="can-id-pill id-rx">0x103 DOORS</span></td>
+                <td>Nano &rarr; Uno</td>
+                <td>100 ms (10 Hz)<br>DLC: 1 byte</td>
+                <td>
+                  <ul class="bit-list">
+                    <li><code>b0</code> ประตูซ้าย, <code>b1</code> ประตูขวา, <code>b2</code> ฝากระโปรงหน้า, <code>b3</code> ฝาท้าย (<code>1</code> = เปิด)</li>
+                  </ul>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- MODAL 5: SOURCE CODE EXPLORER -->
+      <div id="modal-code" class="modal-section">
+        <p class="modal-desc">
+          ซอร์สโค้ดฉบับเต็ม 100% ของทั้ง 4 โหนดที่รันบนระบบจริง สามารถสลับแท็บและกดปุ่มคัดลอกไปใช้งานได้ทันที
+        </p>
+        <div class="code-explorer">
+          <div class="code-tabs" role="tablist">
+            <button class="code-tab active" type="button" data-code-tab="tab-py">gamepad_send.py</button>
+            <button class="code-tab" type="button" data-code-tab="tab-uno">CAN_Car_Uno.ino</button>
+            <button class="code-tab" type="button" data-code-tab="tab-nano">CAN_Car_Nano.ino</button>
+            <button class="code-tab" type="button" data-code-tab="tab-disp">CAN_Car_Display.ino</button>
+          </div>
+
+          <div id="tab-py" class="code-panel active">
+            <div class="code-meta-bar">
+              <div>
+                <span class="code-meta-title">gamepad_send.py &mdash; PC Controller Bridge (Python 3.11, pygame-ce, pyserial)</span>
+                <span class="code-meta-desc">อ่านจอย Fantech GP12 ที่ 20 Hz ส่งให้ Uno (COM8) และส่งต่อข้อมูลรถกับ CAN Frame ดิบไปจอ ESP32 พร้อมต่อจอใหม่อัตโนมัติ</span>
+              </div>
+              <button class="btn btn-copy-code" type="button" data-target="code-py">คัดลอกโค้ด</button>
+            </div>
+            <div class="code-scroll"><pre><code id="code-py"># gamepad_send.py - อ่านจอยส่งให้ Uno และรับสถานะรถจาก Uno ส่งให้จอ
+# รันบน: คอมพิวเตอร์
+import os
+import sys
+import time
+
+os.environ[&quot;SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS&quot;] = &quot;1&quot;
+import pygame
+import serial
+
+PORT = sys.argv[1] if len(sys.argv) &gt; 1 else &quot;COM8&quot;        # Port ของ Uno
+DISPLAY_PORT = sys.argv[2] if len(sys.argv) &gt; 2 else &quot;COM10&quot;   # Port ของจอ
+DEADZONE = 0.12
+
+
+def percent(value):
+    &quot;&quot;&quot;แปลงค่า Analog -1..1 เป็น -100..100 และตัดการสั่นตรงกลาง&quot;&quot;&quot;
+    if abs(value) &lt; DEADZONE:
+        return 0
+    return max(-100, min(100, round(value * 100)))
+
+
+def read_gamepad(joy):
+    throttle = percent(-joy.get_axis(1))      # ดันขึ้น = บวก
+    steer = percent(joy.get_axis(0))          # ขวา = บวก
+
+    buttons = 0
+    for bit in range(4):                      # bit 0-3 = A B X Y
+        if joy.get_button(bit):
+            buttons |= 1 &lt;&lt; bit
+    if joy.get_button(4) or joy.get_axis(4) &gt; 0.5:   # LB หรือ LT
+        buttons |= 1 &lt;&lt; 4
+    if joy.get_button(5) or joy.get_axis(5) &gt; 0.5:   # RB หรือ RT
+        buttons |= 1 &lt;&lt; 5
+    if joy.get_button(6):                     # Select (Back)
+        buttons |= 1 &lt;&lt; 7
+
+    x, y = joy.get_hat(0)
+    dpad = (y &gt; 0) | (y &lt; 0) &lt;&lt; 1 | (x &lt; 0) &lt;&lt; 2 | (x &gt; 0) &lt;&lt; 3
+    return throttle, steer, buttons, dpad
+
+
+def open_display():
+    &quot;&quot;&quot;เปิด Port ของจอ ถ้าไม่ได้เสียบจอก็ยังขับรถได้ตามปกติ&quot;&quot;&quot;
+    display = serial.Serial()
+    display.port = DISPLAY_PORT
+    display.baudrate = 115200
+    display.timeout = 0
+    display.write_timeout = 0.2
+    display.dtr = False                       # ไม่ให้ ESP32 ค้างในโหมดอัปโหลด
+    display.rts = False
+    try:
+        display.open()
+    except serial.SerialException:
+        print(&quot;NO DISPLAY ON&quot;, DISPLAY_PORT, &quot;- continue without it&quot;)
+        return None
+    print(&quot;Display:&quot;, DISPLAY_PORT)
+    return display
+
+
+def main():
+    pygame.init()
+    if pygame.joystick.get_count() == 0:
+        print(&quot;NO GAMEPAD FOUND&quot;)
+        return
+    joy = pygame.joystick.Joystick(0)
+    print(&quot;Gamepad:&quot;, joy.get_name())
+
+    try:
+        uno = serial.Serial(PORT, 115200, timeout=0, write_timeout=1)
+    except serial.SerialException as error:
+        print(&quot;CANNOT OPEN&quot;, PORT, &quot;- close Serial Monitor of the Uno first&quot;)
+        print(error)
+        return
+
+    display = open_display()
+    print(&quot;Opening&quot;, PORT, &quot;...&quot;)
+    time.sleep(2)                             # Uno รีเซ็ตเองเมื่อเปิด Port
+    uno.reset_input_buffer()
+    print(&quot;Running - press Ctrl+C to stop&quot;)
+    status, pending = &quot;WAITING&quot;, b&quot;&quot;
+    page, start_was_down, tick = 0, False, 0  # page: 0 = หน้าปัด, 1 = CAN Monitor
+
+    try:
+        while True:
+            for event in pygame.event.get():
+                if event.type == pygame.JOYDEVICEREMOVED:
+                    print(&quot;\nGAMEPAD DISCONNECTED&quot;)
+                    return
+            throttle, steer, buttons, dpad = read_gamepad(joy)
+            uno.write(f&quot;J,{throttle},{steer},{buttons},{dpad}\n&quot;.encode())
+
+            pending += uno.read(200)
+            *lines, pending = pending.split(b&quot;\n&quot;)
+            to_display = []
+            for raw in lines:
+                text = raw.decode(errors=&quot;replace&quot;).strip()
+                if text.startswith(&quot;V,&quot;):     # สถานะรถ ต่อท้ายด้วยค่าคันเร่ง
+                    if text.count(&quot;,&quot;) == 6:
+                        to_display.append(f&quot;D{text[1:]},{throttle}&quot;)
+                elif text.startswith(&quot;F,&quot;):   # ข้อความ CAN ดิบ
+                    to_display.append(text)
+                else:
+                    status = text
+
+            start_down = joy.get_button(7)    # ปุ่ม Start = สลับหน้าจอ
+            if start_down and not start_was_down:
+                page = 1 - page
+            if start_down != start_was_down or tick % 10 == 0:
+                to_display.append(f&quot;P,{page}&quot;)
+            start_was_down = start_down
+            tick += 1
+
+            if display is None and tick % 40 == 0:
+                display = open_display()      # ลองต่อจอใหม่ทุก 2 วินาที
+
+            if display and to_display:
+                try:
+                    display.write((&quot;\n&quot;.join(to_display) + &quot;\n&quot;).encode())
+                    display.read(200)
+                except serial.SerialException:
+                    print(&quot;\nDISPLAY DISCONNECTED - continue without it&quot;)
+                    display.close()
+                    display = None
+
+            print(f&quot;\rTHR={throttle:+4d} STR={steer:+4d} BTN={buttons:08b} &quot;
+                  f&quot;DPAD={dpad:04b} PAGE={page + 1} | Uno: {status:&lt;12}&quot;, end=&quot;&quot;, flush=True)
+            time.sleep(0.05)                  # 20 ครั้งต่อวินาที
+    finally:
+        uno.close()
+        if display:
+            display.close()
+
+
+try:
+    main()
+except KeyboardInterrupt:
+    print(&quot;\nStopped&quot;)
+except serial.SerialException as error:
+    print(&quot;\nUNO DISCONNECTED:&quot;, error)
+finally:
+    pygame.quit()</code></pre></div>
+          </div>
+
+          <div id="tab-uno" class="code-panel">
+            <div class="code-meta-bar">
+              <div>
+                <span class="code-meta-title">CAN_Car_Uno.ino &mdash; Driver Input &amp; CAN Gateway (Arduino Uno R3, COM8)</span>
+                <span class="code-meta-desc">แปลงค่าจอยและปุ่มสีฟ้า (D3) เป็น CAN 0x100 และรับเฟรม 0x101&ndash;0x103 ส่งกลับคอมพิวเตอร์</span>
+              </div>
+              <button class="btn btn-copy-code" type="button" data-target="code-uno">คัดลอกโค้ด</button>
+            </div>
+            <div class="code-scroll"><pre><code id="code-uno">// ===== DRIVER INPUT + GATEWAY NODE =====
+// อัปโหลดลง: Arduino Uno R3
+// รับค่าจอยจากคอมผ่าน USB แล้วส่งออก CAN ID 0x100
+// รับสถานะรถจาก CAN (0x101-0x103) แล้วส่งกลับไปให้คอมเพื่อแสดงบนจอ
+// ส่งข้อความ CAN ดิบทุก ID ให้คอมด้วย สำหรับหน้า CAN Monitor
+#include &lt;SPI.h&gt;
+#include &lt;mcp_can.h&gt;
+
+const byte CS_PIN = 10;
+const byte INT_PIN = 2;
+const byte BUTTON_PIN = 3;
+MCP_CAN CAN0(CS_PIN);
+
+int throttle = 0, steer = 0, buttons = 0, dpad = 0;
+char line[32];
+byte lineLen = 0;
+bool gotData = false;
+byte counter = 0;
+unsigned long lastInput = 0, lastSend = 0, lastStatus = 0;
+
+// สถานะรถที่ได้จาก Nano
+unsigned int carSpeed = 0;
+byte carGear = 0, carEngine = 0, carLights = 0, carDoors = 0;
+bool gotCar = false;
+unsigned long lastCar = 0, lastReport = 0;
+
+// ข้อความล่าสุดของแต่ละ ID (0x100-0x103) รอส่งให้หน้า CAN Monitor
+struct Frame {
+  byte len;
+  byte data[8];
+  bool isNew;
+};
+Frame frames[4];
+byte nextFrame = 0;
+unsigned long lastFrameOut = 0;
+
+void saveFrame(unsigned int id, byte len, const byte *d) {
+  if (id &lt; 0x100 || id &gt; 0x103 || len &gt; 8) return;
+  Frame &amp;f = frames[id - 0x100];
+  f.len = len;
+  memcpy(f.data, d, len);
+  f.isNew = true;
+}
+
+// ข้อความจากคอม: J,คันเร่ง,เลี้ยว,ปุ่ม,D-Pad
+void parseLine() {
+  int t, s, b, d;
+  if (sscanf(line, &quot;J,%d,%d,%d,%d&quot;, &amp;t, &amp;s, &amp;b, &amp;d) != 4) return;
+  throttle = constrain(t, -100, 100);
+  steer = constrain(s, -100, 100);
+  buttons = b &amp; 0xBF;                       // bit6 เว้นไว้ให้ปุ่มสีฟ้า
+  dpad = d &amp; 0x0F;
+  lastInput = millis();
+  gotData = true;
+}
+
+void readSerial() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == &#x27;\n&#x27;) {
+      line[lineLen] = &#x27;\0&#x27;;
+      parseLine();
+      lineLen = 0;
+    } else if (lineLen &lt; sizeof(line) - 1) {
+      line[lineLen++] = c;
+    }
+  }
+}
+
+void readCan() {
+  while (digitalRead(INT_PIN) == LOW) {
+    unsigned long id;
+    byte len;
+    byte d[8];
+    if (CAN0.readMsgBuf(&amp;id, &amp;len, d) != CAN_OK) return;
+    saveFrame(id, len, d);
+    if (id == 0x101 &amp;&amp; len == 5) {
+      carSpeed = word(d[0], d[1]);          // รวม 2 byte เป็นความเร็ว
+      carGear = d[2];
+      carEngine = d[3];
+      lastCar = millis();
+      gotCar = true;
+    } else if (id == 0x102 &amp;&amp; len == 1) {
+      carLights = d[0];
+    } else if (id == 0x103 &amp;&amp; len == 1) {
+      carDoors = d[0];
+    }
+  }
+}
+
+// ส่งให้คอม: V,ความเร็ว,เกียร์,เครื่องยนต์,ไฟ,ประตู,CANปกติ
+void reportCar() {
+  if (millis() - lastReport &lt; 100) return;
+  lastReport = millis();
+  bool alive = gotCar &amp;&amp; (millis() - lastCar &lt; 500);
+  char text[40];
+  snprintf(text, sizeof(text), &quot;V,%u,%u,%u,%u,%u,%u&quot;,
+           carSpeed, carGear, carEngine, carLights, carDoors, alive ? 1 : 0);
+  Serial.println(text);
+}
+
+// ส่งข้อความ CAN ดิบให้คอมทีละ ID เช่น F,102,08
+void reportFrame() {
+  if (millis() - lastFrameOut &lt; 12) return;
+  for (byte i = 0; i &lt; 4; i++) {
+    byte n = (nextFrame + i) % 4;
+    if (!frames[n].isNew) continue;
+    frames[n].isNew = false;
+    nextFrame = n + 1;
+    lastFrameOut = millis();
+    char text[28];
+    byte used = snprintf(text, sizeof(text), &quot;F,%03X,&quot;, 0x100 + n);
+    for (byte k = 0; k &lt; frames[n].len; k++) {
+      used += snprintf(text + used, sizeof(text) - used, &quot;%02X&quot;, frames[n].data[k]);
+    }
+    Serial.println(text);
+    return;
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(INT_PIN, INPUT_PULLUP);
+  pinMode(BUTTON_PIN, INPUT_PULLUP);
+  if (CAN0.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ) != CAN_OK) {
+    while (true) {
+      Serial.println(F(&quot;INIT FAIL&quot;));
+      delay(1000);
+    }
+  }
+  CAN0.setMode(MCP_NORMAL);
+}
+
+void loop() {
+  readSerial();
+  readCan();
+  reportCar();
+  reportFrame();
+  if (millis() - lastSend &lt; 50) return;     // ส่ง 20 ครั้งต่อวินาที
+  lastSend = millis();
+
+  // ไม่ได้ข้อมูลจากคอมเกิน 0.5 วินาที = ปล่อยทุกอย่าง
+  bool linkOK = gotData &amp;&amp; (millis() - lastInput &lt; 500);
+  if (!linkOK) {
+    throttle = 0;
+    steer = 0;
+    buttons = 0;
+    dpad = 0;
+  }
+
+  byte data[6];
+  data[0] = (byte)(int8_t)throttle;         // -100..100
+  data[1] = (byte)(int8_t)steer;            // -100..100
+  data[2] = buttons;                        // bit0-5 = A B X Y LB RB, bit7 = Select
+  if (digitalRead(BUTTON_PIN) == LOW) data[2] |= 1 &lt;&lt; 6;   // ปุ่มสีฟ้า
+  data[3] = dpad;                           // bit0-3 = ขึ้น ลง ซ้าย ขวา
+  data[4] = linkOK ? 1 : 0;
+  data[5] = counter++;
+  byte result = CAN0.sendMsgBuf(0x100, 0, 6, data);
+  saveFrame(0x100, 6, data);
+
+  if (millis() - lastStatus &gt;= 500) {
+    lastStatus = millis();
+    Serial.println(result == CAN_OK ? F(&quot;CAN OK&quot;) : F(&quot;CAN FAIL&quot;));
+  }
+}</code></pre></div>
+          </div>
+
+          <div id="tab-nano" class="code-panel">
+            <div class="code-meta-bar">
+              <div>
+                <span class="code-meta-title">CAN_Car_Nano.ino &mdash; Custom VCU &amp; BCM State Machine (Arduino Nano V3.0, COM9)</span>
+                <span class="code-meta-desc">Simplified Automotive Interlock Logic, Linear Longitudinal Speed Model (30/10/60 km/h/s), Fail-Safe Watchdog 500 ms, คุม LED 4 ดวง (D4&ndash;D7) และส่ง CAN 0x101&ndash;0x103</span>
+              </div>
+              <button class="btn btn-copy-code" type="button" data-target="code-nano">คัดลอกโค้ด</button>
+            </div>
+            <div class="code-scroll"><pre><code id="code-nano">// ===== VEHICLE CONTROL + LIGHTS + DOORS =====
+// อัปโหลดลง: Arduino Nano V3.0
+// รับค่าจอย (0x100) -&gt; คำนวณเครื่องยนต์ เกียร์ ความเร็ว -&gt; ส่งสถานะรถ (0x101)
+// ควบคุมไฟ แล้วส่งสถานะไฟ (0x102) และสถานะประตู (0x103)
+#include &lt;SPI.h&gt;
+#include &lt;mcp_can.h&gt;
+
+const byte CS_PIN = 10;
+const byte INT_PIN = 2;
+const byte LED_LEFT = 4;          // เหลืองซ้าย
+const byte LED_RIGHT = 5;         // เหลืองขวา
+const byte LED_TAIL_LEFT = 6;     // แดงซ้าย
+const byte LED_TAIL_RIGHT = 7;    // แดงขวา
+MCP_CAN CAN0(CS_PIN);
+
+// ----- ค่าที่ปรับได้ -----
+const float MAX_SPEED_D = 360;    // km/h
+const float MAX_SPEED_R = 20;     // km/h
+const float ACCEL = 30;           // เร่งเต็มที่ เพิ่มกี่ km/h ต่อวินาที
+const float COAST = 10;           // ปล่อยคันเร่ง ลดกี่ km/h ต่อวินาที
+const float BRAKE = 60;           // เบรกเต็มที่ ลดกี่ km/h ต่อวินาที
+const int BRAKE_POINT = -20;      // ดึง Analog ลงเกินเท่านี้ = เหยียบเบรก
+const unsigned int BLINK_MS = 400; // ไฟเลี้ยวติด/ดับนานเท่าไร
+
+enum Gear : byte { GEAR_P, GEAR_R, GEAR_N, GEAR_D };
+const char GEAR_NAME[] = &quot;PRND&quot;;
+
+Gear gear = GEAR_P;
+bool engineOn = false;
+float speedKmh = 0;
+bool leftOn = false, rightOn = false, hazardOn = false;
+unsigned long blinkStart = 0;
+
+// ประตู: bit0 = ซ้าย, bit1 = ขวา, bit2 = ฝากระโปรงหน้า, bit3 = ฝาท้าย (1 = เปิด)
+enum Door : byte { DOOR_LEFT, DOOR_RIGHT, DOOR_HOOD, DOOR_TRUNK };
+byte doors = 0;
+
+int throttle = 0;                 // -100 (เบรก) ถึง 100 (เร่ง)
+byte lastButtons = 0, lastDpad = 0;
+unsigned long lastInput = 0, lastStep = 0, lastSend = 0, lastPrint = 0;
+
+bool braking() {
+  return throttle &lt;= BRAKE_POINT;
+}
+
+void changeGear(Gear wanted) {
+  if (wanted == gear) return;
+  if (wanted != GEAR_N) {         // N เข้าได้แม้รถยังวิ่ง
+    if (!engineOn &amp;&amp; wanted != GEAR_P) {
+      Serial.println(F(&quot;!! START ENGINE FIRST&quot;));
+      return;
+    }
+    if (speedKmh &gt; 1) {
+      Serial.println(F(&quot;!! STOP THE CAR FIRST&quot;));
+      return;
+    }
+  }
+  if (!braking()) {               // รถออโต้ต้องเหยียบเบรกก่อนเปลี่ยนเกียร์
+    Serial.println(F(&quot;!! PRESS BRAKE FIRST&quot;));
+    return;
+  }
+  gear = wanted;
+}
+
+void toggleEngine() {
+  if (engineOn) {
+    if (speedKmh &gt; 1) {
+      Serial.println(F(&quot;!! STOP THE CAR FIRST&quot;));
+      return;
+    }
+    engineOn = false;
+    gear = GEAR_P;
+  } else if (gear == GEAR_P || gear == GEAR_N) {
+    engineOn = true;
+  }
+}
+
+// กดซ้ำ = ปิด, กดอีกข้าง = สลับข้าง
+void toggleSignal(bool left) {
+  bool turnOn = left ? !leftOn : !rightOn;
+  leftOn = left &amp;&amp; turnOn;
+  rightOn = !left &amp;&amp; turnOn;
+  blinkStart = millis();
+}
+
+void toggleHazard() {
+  hazardOn = !hazardOn;
+  blinkStart = millis();
+}
+
+// กดครั้งแรก = เปิด, กดซ้ำ = ปิด
+void toggleDoor(byte door) {
+  bool isOpen = doors &amp; (1 &lt;&lt; door);
+  if (!isOpen &amp;&amp; speedKmh &gt; 1) {           // เปิดได้เฉพาะตอนรถจอด
+    Serial.println(F(&quot;!! STOP THE CAR FIRST&quot;));
+    return;
+  }
+  doors ^= 1 &lt;&lt; door;
+}
+
+void readInput() {
+  unsigned long id;
+  byte len;
+  byte d[8];
+  if (CAN0.readMsgBuf(&amp;id, &amp;len, d) != CAN_OK) return;
+  if (id != 0x100 || len != 6) return;
+
+  lastInput = millis();
+  throttle = (int8_t)d[0];
+  byte pressed = d[2] &amp; ~lastButtons;      // เฉพาะปุ่มที่เพิ่งกด
+  lastButtons = d[2];
+  byte dpad = d[3] &amp; ~lastDpad;
+  lastDpad = d[3];
+
+  if (pressed &amp; (1 &lt;&lt; 6)) toggleEngine();       // ปุ่มสีฟ้า
+  if (pressed &amp; (1 &lt;&lt; 0)) changeGear(GEAR_D);   // A
+  if (pressed &amp; (1 &lt;&lt; 1)) changeGear(GEAR_R);   // B
+  if (pressed &amp; (1 &lt;&lt; 2)) changeGear(GEAR_N);   // X
+  if (pressed &amp; (1 &lt;&lt; 3)) changeGear(GEAR_P);   // Y
+  if (pressed &amp; (1 &lt;&lt; 4)) toggleSignal(true);   // LB
+  if (pressed &amp; (1 &lt;&lt; 5)) toggleSignal(false);  // RB
+  if (pressed &amp; (1 &lt;&lt; 7)) toggleHazard();       // Select
+  if (dpad &amp; (1 &lt;&lt; 0)) toggleDoor(DOOR_HOOD);   // D-Pad ขึ้น
+  if (dpad &amp; (1 &lt;&lt; 1)) toggleDoor(DOOR_TRUNK);  // D-Pad ลง
+  if (dpad &amp; (1 &lt;&lt; 2)) toggleDoor(DOOR_LEFT);   // D-Pad ซ้าย
+  if (dpad &amp; (1 &lt;&lt; 3)) toggleDoor(DOOR_RIGHT);  // D-Pad ขวา
+}
+
+// คำนวณความเร็วทุก 50 ms
+void updateSpeed() {
+  const float dt = 0.05;
+  float maxSpeed = 0;
+  if (engineOn &amp;&amp; gear == GEAR_D) maxSpeed = MAX_SPEED_D;
+  if (engineOn &amp;&amp; gear == GEAR_R) maxSpeed = MAX_SPEED_R;
+
+  float target = throttle &gt; 0 ? maxSpeed * throttle / 100 : 0;
+  if (throttle &lt; 0) {
+    speedKmh -= BRAKE * -throttle / 100 * dt;
+  } else if (speedKmh &lt; target) {
+    speedKmh = min(target, speedKmh + ACCEL * throttle / 100 * dt);
+  } else {
+    speedKmh = max(target, speedKmh - COAST * dt);
+  }
+  if (speedKmh &lt; 0) speedKmh = 0;
+}
+
+void updateLights() {
+  bool blink = ((millis() - blinkStart) / BLINK_MS) % 2 == 0;
+  bool tail = braking() || (engineOn &amp;&amp; gear == GEAR_R);   // เบรก หรือ ถอยหลัง
+  digitalWrite(LED_LEFT, (hazardOn || leftOn) &amp;&amp; blink);
+  digitalWrite(LED_RIGHT, (hazardOn || rightOn) &amp;&amp; blink);
+  digitalWrite(LED_TAIL_LEFT, tail);
+  digitalWrite(LED_TAIL_RIGHT, tail);
+}
+
+void setup() {
+  Serial.begin(115200);
+  // ทดสอบหลอด: ติดทีละดวงตอนเปิดเครื่อง
+  for (byte pin = LED_LEFT; pin &lt;= LED_TAIL_RIGHT; pin++) {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, HIGH);
+    delay(500);
+    digitalWrite(pin, LOW);
+  }
+  pinMode(INT_PIN, INPUT_PULLUP);
+  if (CAN0.begin(MCP_ANY, CAN_500KBPS, MCP_8MHZ) != CAN_OK) {
+    Serial.println(F(&quot;INIT FAIL&quot;));
+    while (true) {}
+  }
+  CAN0.setMode(MCP_NORMAL);
+  Serial.println(F(&quot;VEHICLE CONTROL READY&quot;));
+  lastStep = millis();
+}
+
+void loop() {
+  if (digitalRead(INT_PIN) == LOW) readInput();
+
+  unsigned long now = millis();
+  bool inputOK = now - lastInput &lt; 500;
+  if (!inputOK) throttle = 0;              // จอยหรือ Uno หลุด = ปล่อยคันเร่ง
+
+  if (now - lastStep &gt;= 50) {
+    lastStep += 50;
+    updateSpeed();
+  }
+  updateLights();
+
+  // ความเร็วใช้ 2 byte (สูง, ต่ำ) เพราะ 1 byte เก็บได้แค่ 255
+  unsigned int speedInt = speedKmh + 0.5;
+  byte status[5] = { highByte(speedInt), lowByte(speedInt), gear, engineOn, 0 };
+
+  if (now - lastSend &gt;= 100) {             // ส่งสถานะรถ 10 ครั้งต่อวินาที
+    lastSend = now;
+    CAN0.sendMsgBuf(0x101, 0, 5, status);
+    // bit0 = เลี้ยวซ้าย, bit1 = เลี้ยวขวา, bit2 = ไฟถอย, bit3 = ไฟเบรก, bit4 = ไฟฉุกเฉิน
+    byte lights = leftOn | rightOn &lt;&lt; 1 | (engineOn &amp;&amp; gear == GEAR_R) &lt;&lt; 2 | braking() &lt;&lt; 3 | hazardOn &lt;&lt; 4;
+    CAN0.sendMsgBuf(0x102, 0, 1, &amp;lights);
+    CAN0.sendMsgBuf(0x103, 0, 1, &amp;doors);
+  }
+
+  if (now - lastPrint &gt;= 500) {
+    lastPrint = now;
+    Serial.print(F(&quot;ENGINE=&quot;));   Serial.print(engineOn ? F(&quot;ON &quot;) : F(&quot;OFF&quot;));
+    Serial.print(F(&quot; GEAR=&quot;));    Serial.print(GEAR_NAME[gear]);
+    Serial.print(F(&quot; SPEED=&quot;));   Serial.print(speedInt);
+    Serial.print(F(&quot; km/h THR=&quot;)); Serial.print(throttle);
+    Serial.print(F(&quot; TURN=&quot;));    Serial.print(hazardOn ? F(&quot;HAZARD&quot;) : leftOn ? F(&quot;LEFT &quot;) : rightOn ? F(&quot;RIGHT&quot;) : F(&quot;OFF  &quot;));
+    Serial.print(F(&quot; REV=&quot;));     Serial.print(engineOn &amp;&amp; gear == GEAR_R ? F(&quot;ON &quot;) : F(&quot;OFF&quot;));
+    Serial.print(F(&quot; BRK=&quot;));     Serial.print(braking() ? F(&quot;ON &quot;) : F(&quot;OFF&quot;));
+    Serial.print(F(&quot; OPEN=&quot;));
+    if (doors == 0) Serial.print(F(&quot;NONE&quot;));
+    if (doors &amp; (1 &lt;&lt; DOOR_LEFT))  Serial.print(F(&quot;LEFT &quot;));
+    if (doors &amp; (1 &lt;&lt; DOOR_RIGHT)) Serial.print(F(&quot;RIGHT &quot;));
+    if (doors &amp; (1 &lt;&lt; DOOR_HOOD))  Serial.print(F(&quot;HOOD &quot;));
+    if (doors &amp; (1 &lt;&lt; DOOR_TRUNK)) Serial.print(F(&quot;TRUNK &quot;));
+    Serial.print(F(&quot; | 0x101:&quot;));
+    for (byte i = 0; i &lt; 5; i++) {
+      Serial.print(status[i] &lt; 16 ? F(&quot; 0&quot;) : F(&quot; &quot;));
+      Serial.print(status[i], HEX);
+    }
+    Serial.println(inputOK ? F(&quot;&quot;) : F(&quot;  NO INPUT&quot;));
+  }
+}</code></pre></div>
+          </div>
+
+          <div id="tab-disp" class="code-panel">
+            <div class="code-meta-bar">
+              <div>
+                <span class="code-meta-title">CAN_Car_Display.ino &mdash; Dashboard &amp; CAN Monitor (ESP32-2432S028, LovyanGFX)</span>
+                <span class="code-meta-desc">วาดหน้าปัด 0&ndash;360 km/h แบบ 8-bit Sprite และหน้า CAN Monitor ถอดรหัส HEX/DEC/Binary เรียลไทม์</span>
+              </div>
+              <button class="btn btn-copy-code" type="button" data-target="code-disp">คัดลอกโค้ด</button>
+            </div>
+            <div class="code-scroll"><pre><code id="code-disp">// ===== CAR DASHBOARD + CAN MONITOR =====
+// อัปโหลดลง: จอ ESP32-2432S028 (Board: ESP32 Dev Module)
+// รับข้อมูลรถจากคอมผ่าน USB แล้วแสดงผล 2 หน้า
+// กดปุ่ม Start บนจอยเพื่อสลับหน้า: หน้าปัดรถ &lt;-&gt; CAN Monitor
+#define LGFX_AUTODETECT
+#include &lt;LovyanGFX.hpp&gt;
+#include &lt;LGFX_AUTODETECT.hpp&gt;
+
+LGFX lcd;
+LGFX_Sprite g(&amp;lcd);               // วาดในหน่วยความจำก่อน ภาพจะไม่กะพริบ
+
+const int MAX_SPEED = 360;
+
+// ข้อมูลรถ
+int speedKmh = 0, gear = 0, engineOn = 0, lights = 0, doors = 0, alive = 0, throttle = 0;
+float needle = 0;                  // ความเร็วที่เข็มกำลังแสดง
+unsigned long lastData = 0;
+bool gotData = false;
+
+char line[64];
+byte lineLen = 0;
+int page = 0;                      // 0 = หน้าปัด, 1 = CAN Monitor
+
+// ข้อความ CAN ล่าสุดของ ID 0x100-0x103
+struct Frame {
+  int len = 0;
+  uint8_t data[8] = {};
+  unsigned long changed[8] = {};   // เวลาที่แต่ละ byte เปลี่ยนล่าสุด
+  unsigned long time = 0;
+};
+Frame frames[4];
+
+// เหตุการณ์ล่าสุด: ev[0] = คำสั่งจาก Uno, ev[1] = คำตอบจาก Nano
+struct Event {
+  char name[20] = &quot;-&quot;;
+  int id = 0, index = 0, value = 0, bit = -1;
+  bool isSigned = false;
+};
+Event ev[2];
+
+void setEvent(int who, const char *name, int id, int index, int value, int bit = -1) {
+  Event &amp;e = ev[who];
+  snprintf(e.name, sizeof(e.name), &quot;%s&quot;, name);
+  e.id = id;
+  e.index = index;
+  e.value = value;
+  e.bit = bit;
+  e.isSigned = (id == 0x100 &amp;&amp; index &lt; 2);
+}
+
+const char *BTN[8] = { &quot;A&quot;, &quot;B&quot;, &quot;X&quot;, &quot;Y&quot;, &quot;LB&quot;, &quot;RB&quot;, &quot;ENGINE BTN&quot;, &quot;SELECT&quot; };
+const char *PAD[4] = { &quot;D-PAD UP&quot;, &quot;D-PAD DOWN&quot;, &quot;D-PAD LEFT&quot;, &quot;D-PAD RIGHT&quot; };
+const char *LIGHT[5] = { &quot;LEFT SIGNAL&quot;, &quot;RIGHT SIGNAL&quot;, &quot;REVERSE&quot;, &quot;BRAKE LIGHT&quot;, &quot;HAZARD&quot; };
+const char *DOOR[4] = { &quot;LEFT DOOR&quot;, &quot;RIGHT DOOR&quot;, &quot;HOOD&quot;, &quot;TRUNK&quot; };
+const char *GEAR[4] = { &quot;P&quot;, &quot;R&quot;, &quot;N&quot;, &quot;D&quot; };
+
+// แป้นเหยียบ: -1 = เบรก, 1 = คันเร่ง, 0 = ปล่อย
+int pedalZone(int v) {
+  return v &lt;= -20 ? -1 : v &gt; 0 ? 1 : 0;
+}
+
+// เทียบข้อความใหม่กับของเดิม เพื่อบอกว่าเกิดอะไรขึ้น
+void findEvent(int n, const uint8_t *o, const uint8_t *d) {
+  char t[20];
+  if (n == 0) {
+    int zone = pedalZone((int8_t)d[0]);
+    if (zone != pedalZone((int8_t)o[0]))
+      setEvent(0, zone &lt; 0 ? &quot;BRAKE PEDAL&quot; : zone &gt; 0 ? &quot;THROTTLE&quot; : &quot;PEDAL RELEASED&quot;, 0x100, 0, d[0]);
+    else if (ev[0].id &amp;&amp; ev[0].index == 0)
+      ev[0].value = d[0];          // ยังเหยียบอยู่ อัปเดตตัวเลขตามจริง
+    for (int i = 0; i &lt; 8; i++)
+      if (d[2] &amp; ~o[2] &amp; (1 &lt;&lt; i)) setEvent(0, BTN[i], 0x100, 2, d[2], i);
+    for (int i = 0; i &lt; 4; i++)
+      if (d[3] &amp; ~o[3] &amp; (1 &lt;&lt; i)) setEvent(0, PAD[i], 0x100, 3, d[3], i);
+  } else if (n == 1) {
+    if (o[3] != d[3]) setEvent(1, d[3] ? &quot;ENGINE ON&quot; : &quot;ENGINE OFF&quot;, 0x101, 3, d[3]);
+    if (o[2] != d[2]) {
+      snprintf(t, sizeof(t), &quot;GEAR %s&quot;, GEAR[d[2] &amp; 3]);
+      setEvent(1, t, 0x101, 2, d[2]);
+    }
+  } else {
+    int count = n == 2 ? 5 : 4;
+    for (int i = 0; i &lt; count; i++) {
+      if (!((o[0] ^ d[0]) &amp; (1 &lt;&lt; i))) continue;
+      bool on = d[0] &amp; (1 &lt;&lt; i);
+      snprintf(t, sizeof(t), &quot;%s %s&quot;, n == 2 ? LIGHT[i] : DOOR[i],
+               n == 2 ? (on ? &quot;ON&quot; : &quot;OFF&quot;) : (on ? &quot;OPEN&quot; : &quot;CLOSED&quot;));
+      setEvent(1, t, 0x100 + n, 0, d[0], i);
+    }
+  }
+}
+
+// ข้อความ CAN ดิบจากคอม เช่น F,102,08
+void readFrame(const char *text) {
+  int id = strtol(text + 2, nullptr, 16);
+  const char *hex = strchr(text + 2, &#x27;,&#x27;);
+  int n = id - 0x100;
+  if (!hex || n &lt; 0 || n &gt; 3) return;
+  hex++;
+  uint8_t d[8] = {};
+  int len = 0;
+  while (len &lt; 8 &amp;&amp; isxdigit(hex[0]) &amp;&amp; isxdigit(hex[1])) {
+    char two[3] = { hex[0], hex[1], 0 };
+    d[len++] = strtol(two, nullptr, 16);
+    hex += 2;
+  }
+  static const int LEN[4] = { 6, 5, 1, 1 };
+  if (len != LEN[n]) return;       // ข้อความมาไม่ครบ ไม่ใช้
+  Frame &amp;f = frames[n];
+  if (f.len) {
+    findEvent(n, f.data, d);
+    for (int i = 0; i &lt; len; i++) if (f.data[i] != d[i]) f.changed[i] = millis();
+  }
+  f.len = len;
+  memcpy(f.data, d, 8);
+  f.time = millis();
+}
+
+// ข้อความจากคอม: D,ความเร็ว,เกียร์,เครื่องยนต์,ไฟ,ประตู,CANปกติ,คันเร่ง
+void readSerial() {
+  while (Serial.available()) {
+    char c = Serial.read();
+    if (c == &#x27;\n&#x27;) {
+      line[lineLen] = &#x27;\0&#x27;;
+      lineLen = 0;
+      if (line[0] == &#x27;F&#x27;) { readFrame(line); continue; }
+      if (line[0] == &#x27;P&#x27;) { page = atoi(line + 2) ? 1 : 0; continue; }
+      int v[7];
+      if (sscanf(line, &quot;D,%d,%d,%d,%d,%d,%d,%d&quot;,
+                 &amp;v[0], &amp;v[1], &amp;v[2], &amp;v[3], &amp;v[4], &amp;v[5], &amp;v[6]) == 7) {
+        speedKmh = constrain(v[0], 0, MAX_SPEED);
+        gear = constrain(v[1], 0, 3);
+        engineOn = v[2];
+        lights = v[3];
+        doors = v[4];
+        alive = v[5];
+        throttle = v[6];
+        lastData = millis();
+        gotData = true;
+      }
+    } else if (lineLen &lt; sizeof(line) - 1) {
+      line[lineLen++] = c;
+    }
+  }
+}
+
+void drawArrow(int x, int y, int dir, bool on) {   // dir: -1 = ซ้าย, 1 = ขวา
+  uint16_t c = on ? TFT_GREEN : 0x4208;
+  g.fillTriangle(x + dir * 18, y, x, y - 13, x, y + 13, c);
+  g.fillRect(dir &gt; 0 ? x - 14 : x, y - 6, 15, 13, c);
+}
+
+void drawLamp(int x, int y, int w, const char *text, bool on, uint16_t color) {
+  if (on) g.fillRoundRect(x, y, w, 18, 4, color);
+  else g.drawRoundRect(x, y, w, 18, 4, 0x4208);
+  g.setFont(&amp;fonts::Font2);
+  g.setTextColor(on ? TFT_BLACK : 0x7BEF);
+  g.drawString(text, x + w / 2, y + 9);
+}
+
+void drawGauge(bool ok) {
+  const int cx = 108, cy = 142;
+  float a = 135 + needle * 270 / MAX_SPEED;
+  uint16_t c = needle &lt; 120 ? TFT_CYAN : needle &lt; 240 ? TFT_ORANGE : TFT_RED;
+  g.fillArc(cx, cy, 84, 96, 135, 405, 0x4208);
+  if (ok &amp;&amp; needle &gt;= 1) g.fillArc(cx, cy, 84, 96, 135, a, c);
+
+  // ขีดและตัวเลขทุก 60 km/h
+  g.setFont(&amp;fonts::Font0);
+  g.setTextColor(0xBDF7);
+  for (int s = 0; s &lt;= MAX_SPEED; s += 60) {
+    float r = (135 + s * 270.0 / MAX_SPEED) * DEG_TO_RAD;
+    g.drawLine(cx + cos(r) * 76, cy + sin(r) * 76, cx + cos(r) * 82, cy + sin(r) * 82, 0xBDF7);
+    g.drawNumber(s, cx + cos(r) * 64, cy + sin(r) * 64);
+  }
+
+  g.setFont(&amp;fonts::Font7);
+  g.setTextColor(ok ? TFT_WHITE : 0x4208);
+  if (ok) g.drawNumber(speedKmh, cx, cy);
+  else g.drawString(&quot;---&quot;, cx, cy);
+  g.setFont(&amp;fonts::Font2);
+  g.setTextColor(0xBDF7);
+  g.drawString(&quot;km/h&quot;, cx, cy + 38);
+}
+
+void drawGears(bool ok) {
+  const char *name[4] = { &quot;P&quot;, &quot;R&quot;, &quot;N&quot;, &quot;D&quot; };
+  g.setFont(&amp;fonts::Font4);
+  for (int i = 0; i &lt; 4; i++) {
+    int x = 226 + i * 25;
+    bool on = ok &amp;&amp; i == gear;
+    if (on) g.fillRoundRect(x - 12, 42, 24, 28, 4, i == 1 ? TFT_RED : TFT_CYAN);
+    g.setTextColor(on ? TFT_BLACK : 0x7BEF);
+    g.drawString(name[i], x, 57);
+  }
+}
+
+// รถมองจากด้านบน หน้ารถอยู่ด้านบน
+void drawCar(bool ok, bool blink) {
+  const int x = 243, y = 92, w = 42, h = 96;
+  bool hazard = lights &amp; 16;
+  bool left = ok &amp;&amp; blink &amp;&amp; (hazard || (lights &amp; 1));
+  bool right = ok &amp;&amp; blink &amp;&amp; (hazard || (lights &amp; 2));
+  bool tail = ok &amp;&amp; (lights &amp; (4 | 8));
+
+  g.fillRoundRect(x, y, w, h, 9, 0x8410);
+  g.fillRoundRect(x + 5, y + 26, w - 10, 14, 3, 0x4208);   // กระจกหน้า
+  g.fillRoundRect(x + 5, y + 66, w - 10, 10, 3, 0x4208);   // กระจกหลัง
+
+  g.fillRect(x + 1, y + 7, 7, 5, left ? TFT_YELLOW : 0x4208);
+  g.fillRect(x + w - 8, y + 7, 7, 5, right ? TFT_YELLOW : 0x4208);
+  g.fillRect(x + 1, y + h - 11, 7, 5, left ? TFT_YELLOW : 0x4208);
+  g.fillRect(x + w - 8, y + h - 11, 7, 5, right ? TFT_YELLOW : 0x4208);
+  g.fillRect(x + 10, y + h - 6, 22, 4, tail ? TFT_RED : 0x4208);
+
+  if (!ok) return;
+  if (doors &amp; 1) g.fillTriangle(x, y + 36, x, y + 42, x - 20, y + 58, TFT_RED);
+  if (doors &amp; 2) g.fillTriangle(x + w - 1, y + 36, x + w - 1, y + 42, x + w + 19, y + 58, TFT_RED);
+  if (doors &amp; 4) g.fillRoundRect(x + 5, y + 5, w - 10, 18, 3, TFT_RED);
+  if (doors &amp; 8) g.fillRoundRect(x + 5, y + 78, w - 10, 11, 3, TFT_RED);
+}
+
+void drawDashboard() {
+  bool linkPC = gotData &amp;&amp; millis() - lastData &lt; 1000;
+  bool ok = linkPC &amp;&amp; alive;
+  bool blink = (millis() / 400) % 2 == 0;
+  bool hazard = lights &amp; 16;
+
+  g.fillScreen(TFT_BLACK);
+  g.setTextDatum(middle_center);
+
+  drawArrow(24, 20, -1, ok &amp;&amp; blink &amp;&amp; (hazard || (lights &amp; 1)));
+  drawArrow(296, 20, 1, ok &amp;&amp; blink &amp;&amp; (hazard || (lights &amp; 2)));
+  drawLamp(58, 11, 64, &quot;ENGINE&quot;, ok &amp;&amp; engineOn, TFT_GREEN);
+  drawLamp(128, 11, 64, &quot;BRAKE&quot;, ok &amp;&amp; (lights &amp; 8), TFT_RED);
+  drawLamp(198, 11, 64, &quot;HAZARD&quot;, ok &amp;&amp; hazard, TFT_YELLOW);
+
+  drawGauge(ok);
+  drawGears(ok);
+  drawCar(ok, blink);
+
+  // แถบคันเร่ง
+  g.drawRect(60, 218, 96, 10, 0x4208);
+  if (ok &amp;&amp; throttle &gt; 0) g.fillRect(61, 219, throttle * 94 / 100, 8, TFT_GREEN);
+
+  // ข้อความสถานะ
+  const char *msg = &quot;CAN OK&quot;;
+  uint16_t color = TFT_GREEN;
+  if (!linkPC) { msg = &quot;NO DATA&quot;; color = TFT_RED; }
+  else if (!alive) { msg = &quot;CAN LOST&quot;; color = TFT_RED; }
+  else if (doors) { msg = &quot;DOOR OPEN&quot;; color = TFT_ORANGE; }
+  g.setFont(&amp;fonts::Font2);
+  g.setTextColor(color);
+  g.drawString(msg, 264, 214);
+
+  g.pushSprite(0, 0);
+}
+
+// แปลความหมายของแต่ละ ID เป็นข้อความสั้น ๆ
+void decode(int n, char *t, int size) {
+  const uint8_t *d = frames[n].data;
+  if (n == 0) {
+    snprintf(t, size, &quot;pedal %d  steer %d  btn %02X  dpad %X&quot;, (int8_t)d[0], (int8_t)d[1], d[2], d[3]);
+  } else if (n == 1) {
+    snprintf(t, size, &quot;speed %d km/h  gear %s  engine %s&quot;, d[0] * 256 + d[1], GEAR[d[2] &amp; 3], d[3] ? &quot;ON&quot; : &quot;OFF&quot;);
+  } else {
+    int count = n == 2 ? 5 : 4, used = 0;
+    t[0] = 0;
+    for (int i = 0; i &lt; count &amp;&amp; used &lt; size; i++)
+      if (d[0] &amp; (1 &lt;&lt; i)) used += snprintf(t + used, size - used, &quot;%s  &quot;, n == 2 ? LIGHT[i] : DOOR[i]);
+    if (!used) snprintf(t, size, n == 2 ? &quot;all lights off&quot; : &quot;all closed&quot;);
+  }
+}
+
+void drawEvent(int who, int x) {
+  Event &amp;e = ev[who];
+  uint16_t c = who == 0 ? TFT_CYAN : TFT_ORANGE;
+  g.drawRoundRect(x, 150, 155, 88, 4, c);
+  g.setFont(&amp;fonts::Font0);
+  g.setTextColor(c);
+  g.drawString(who == 0 ? &quot;UNO SENDS&quot; : &quot;NANO REPLIES&quot;, x + 7, 156);
+  g.setFont(&amp;fonts::Font2);
+  g.setTextColor(TFT_WHITE);
+  g.drawString(e.name, x + 7, 167);
+  if (!e.id) return;
+
+  char t[32];
+  g.setTextColor(0xBDF7);
+  snprintf(t, sizeof(t), &quot;ID %03X  byte %d&quot;, e.id, e.index);
+  g.drawString(t, x + 7, 184);
+  g.setTextColor(TFT_YELLOW);
+  snprintf(t, sizeof(t), &quot;HEX %02X  DEC %d&quot;, e.value, e.isSigned ? (int8_t)e.value : e.value);
+  g.drawString(t, x + 7, 201);
+  for (int i = 7; i &gt;= 0; i--) {   // เลขฐานสอง บิตที่เกี่ยวข้องเป็นสีเขียว
+    int bx = x + 7 + (7 - i) * 11 + (i &lt; 4 ? 6 : 0);
+    g.setTextColor(i == e.bit ? TFT_GREEN : (e.value &amp; (1 &lt;&lt; i)) ? TFT_WHITE : 0x7BEF);
+    g.drawString((e.value &amp; (1 &lt;&lt; i)) ? &quot;1&quot; : &quot;0&quot;, bx, 218);
+  }
+  if (e.bit &gt;= 0) {
+    g.setFont(&amp;fonts::Font0);
+    g.setTextColor(TFT_GREEN);
+    snprintf(t, sizeof(t), &quot;bit %d&quot;, e.bit);
+    g.drawString(t, x + 112, 223);
+  }
+}
+
+void drawMonitor() {
+  static const char *NAME[4] = { &quot;DRIVER&quot;, &quot;VEHICLE&quot;, &quot;LIGHTS&quot;, &quot;DOORS&quot; };
+  bool linkPC = gotData &amp;&amp; millis() - lastData &lt; 1000;
+  char t[64];
+  g.fillScreen(TFT_BLACK);
+  g.setTextDatum(top_left);
+  g.setFont(&amp;fonts::Font2);
+  g.setTextColor(TFT_WHITE);
+  g.drawString(&quot;CAN MONITOR&quot;, 4, 2);
+  g.setTextColor(!linkPC || !alive ? TFT_RED : TFT_GREEN);
+  g.drawString(!linkPC ? &quot;NO DATA&quot; : !alive ? &quot;CAN LOST&quot; : &quot;CAN OK&quot;, 262, 2);
+
+  for (int n = 0; n &lt; 4; n++) {
+    Frame &amp;f = frames[n];
+    int y = 21 + n * 32;
+    bool live = f.len &amp;&amp; millis() - f.time &lt; 1000;
+    uint16_t c = !live ? 0x4208 : n == 0 ? TFT_CYAN : TFT_ORANGE;
+    g.drawFastHLine(0, y, 320, 0x4208);
+    g.setFont(&amp;fonts::Font2);
+    g.setTextColor(c);
+    snprintf(t, sizeof(t), &quot;%03X&quot;, 0x100 + n);
+    g.drawString(t, 4, y + 3);
+    g.setFont(&amp;fonts::Font0);
+    g.drawString(NAME[n], 34, y + 7);
+    snprintf(t, sizeof(t), &quot;[%d]&quot;, f.len);
+    g.drawString(t, 82, y + 7);
+    g.setFont(&amp;fonts::Font2);
+    for (int i = 0; i &lt; f.len; i++) {
+      bool counter = n == 0 &amp;&amp; i == 5;                            // ตัวนับ เปลี่ยนตลอดเวลา
+      bool hot = !counter &amp;&amp; f.changed[i] &amp;&amp; millis() - f.changed[i] &lt; 800;   // เพิ่งเปลี่ยน = พื้นเหลือง
+      if (hot) g.fillRect(106 + i * 26, y + 3, 22, 16, TFT_YELLOW);
+      g.setTextColor(hot ? TFT_BLACK : counter || !live ? 0x7BEF : TFT_WHITE);
+      snprintf(t, sizeof(t), &quot;%02X&quot;, f.data[i]);
+      g.drawString(t, 109 + i * 26, y + 3);
+    }
+    if (f.len) {
+      decode(n, t, sizeof(t));
+      g.setFont(&amp;fonts::Font0);
+      g.setTextColor(0xBDF7);
+      g.drawString(t, 34, y + 21);
+    }
+  }
+  drawEvent(0, 2);
+  drawEvent(1, 163);
+  g.pushSprite(0, 0);
+}
+
+void setup() {
+  Serial.setRxBufferSize(1024);    // กันข้อมูลหล่นระหว่างวาดภาพ
+  Serial.begin(115200);
+  lcd.init();
+  lcd.setRotation(1);
+  lcd.setBrightness(200);
+  lcd.fillScreen(TFT_BLACK);
+  g.setColorDepth(8);              // 8 bit เพื่อประหยัดหน่วยความจำ
+  if (!g.createSprite(320, 240)) {
+    lcd.drawString(&quot;NOT ENOUGH MEMORY&quot;, 10, 10);
+    while (true) delay(1000);
+  }
+}
+
+void loop() {
+  readSerial();
+  needle += (speedKmh - needle) * 0.35;   // เข็มเลื่อนนุ่มขึ้น
+  if (abs(speedKmh - needle) &lt; 0.5) needle = speedKmh;
+  if (page == 0) drawDashboard();
+  else drawMonitor();
+}</code></pre></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL 6: HARDWARE & DEMO GALLERY -->
+      <div id="modal-gallery" class="modal-section">
+        <p class="modal-desc">
+          ภาพถ่ายชิ้นงานจริงบนโต๊ะทดลอง (นำไฟล์รูปภาพวางในโฟลเดอร์ <code>images/</code> ข้างไฟล์ HTML นี้เพื่อแสดงภาพจริงอัตโนมัติ)
+        </p>
+        <div class="gallery-grid">
+          <div class="gallery-card">
+            <div class="gallery-media">
+              <img src="images/hardware-setup.jpg" alt="ชุดทดลองจริงทั้งหมด" onerror="this.parentElement.classList.add('missing')">
+              <div class="gallery-placeholder"><div>รอวางภาพชิ้นงานจริง</div><div>images/hardware-setup.jpg</div></div>
+            </div>
+            <div class="gallery-caption">ชุดทดลองทั้งหมด (Uno, Nano, MCP2515 คู่ และชุด LED)<span>images/hardware-setup.jpg</span></div>
+          </div>
+          <div class="gallery-card">
+            <div class="gallery-media">
+              <img src="images/dashboard-gauge.jpg" alt="หน้าปัดวัดความเร็ว ESP32" onerror="this.parentElement.classList.add('missing')">
+              <div class="gallery-placeholder"><div>รอวางภาพชิ้นงานจริง</div><div>images/dashboard-gauge.jpg</div></div>
+            </div>
+            <div class="gallery-caption">หน้าปัดวัดความเร็วและสถานะรถเรียลไทม์บนจอ ESP32<span>images/dashboard-gauge.jpg</span></div>
+          </div>
+          <div class="gallery-card">
+            <div class="gallery-media">
+              <img src="images/can-monitor.jpg" alt="หน้าจอ CAN Monitor" onerror="this.parentElement.classList.add('missing')">
+              <div class="gallery-placeholder"><div>รอวางภาพชิ้นงานจริง</div><div>images/can-monitor.jpg</div></div>
+            </div>
+            <div class="gallery-caption">หน้าจอ CAN Bus Monitor ถอดรหัส Hex/Binary แบบสด<span>images/can-monitor.jpg</span></div>
+          </div>
+          <div class="gallery-card">
+            <div class="gallery-media">
+              <img src="images/wiring-closeup.jpg" alt="ภาพขยายการต่อสาย CAN Bus" onerror="this.parentElement.classList.add('missing')">
+              <div class="gallery-placeholder"><div>รอวางภาพชิ้นงานจริง</div><div>images/wiring-closeup.jpg</div></div>
+            </div>
+            <div class="gallery-caption">ภาพขยายสาย SPI ของ MCP2515 และสาย CAN_H / CAN_L<span>images/wiring-closeup.jpg</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODAL 7: FUTURE ROADMAP -->
+      <div id="modal-roadmap" class="modal-section">
+        <p class="modal-desc">
+          ฟีเจอร์และฮาร์ดแวร์ที่วางแผนพัฒนาต่อในเฟสถัดไป (แยกจากส่วนที่ทำงานจริงแล้วอย่างชัดเจน)
+        </p>
+        <div class="roadmap-grid">
+          <div class="roadmap-card">
+            <div class="roadmap-phase">เฟส A // กลไกประตูจริง</div>
+            <h3>ประตูเปิด–ปิดจริงด้วย Servo SG90</h3>
+            <p>ต่อ Servo SG90 คุมประตูฝั่งซ้ายโดยใช้แหล่งจ่ายไฟ 5V แยกต่างหากและเชื่อม GND ร่วมเพื่อป้องกันไฟตกบน Nano</p>
+          </div>
+          <div class="roadmap-card">
+            <div class="roadmap-phase">เฟส B // ระบบช่วยถอยหลัง ADAS</div>
+            <h3>เตือนสิ่งกีดขวางถอยหลัง (HC-SR04 + RGB LED)</h3>
+            <p>ทำงานในเกียร์ R: เขียว (&gt; 50 cm), เหลือง (30–50 cm), แดง (&lt; 30 cm) และหยุดถอยอัตโนมัติเมื่อต่ำกว่า 10 cm บน <code>0x101</code> Byte 4</p>
+          </div>
+          <div class="roadmap-card">
+            <div class="roadmap-phase">เฟส C // เซนเซอร์สภาพแวดล้อม</div>
+            <h3>เพิ่มเซนเซอร์ DHT11, Rain, MQ Gas บน CAN 0x104</h3>
+            <p>ส่งค่าอุณหภูมิภายนอก ฝน แก๊ส และอุณหภูมิเครื่องยนต์จำลองผ่านเฟรมใหม่ <code>0x104</code> เพื่อแสดงผลบนจอ ESP32</p>
+          </div>
+          <div class="roadmap-card">
+            <div class="roadmap-phase">เฟส D // ระบบบังคับเลี้ยว</div>
+            <h3>แสดงผลมุมเลี้ยวพวงมาลัย (Active Steering)</h3>
+            <p>นำค่า <code>steer</code> ใน <code>0x100</code> Byte 1 ที่ส่งถึง Nano อยู่แล้ว มาคำนวณและแสดงทิศทางล้อหน้าบนหน้าปัด</p>
+          </div>
+          <div class="roadmap-card">
+            <div class="roadmap-phase">เฟส E // ยกระดับตรรกะ VCU ขั้นสูง</div>
+            <h3>Brake-to-Start, สถานะ ACC/ON/READY และ Buzzer เตือนเกียร์</h3>
+            <p>เพิ่มเงื่อนไขต้องเหยียบเบรกก่อนสตาร์ตเครื่อง, แยกสถานะสวิตช์หลายระดับ (<code>OFF / ACC / ON / READY</code>) และเพิ่ม Buzzer แจ้งเตือนเมื่อเปลี่ยนเกียร์ผิดเงื่อนไขหรือเข้าเกียร์ถอยหลัง</p>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<!-- Floating Tooltip & Toast -->
+<div id="circuitTooltip" class="circuit-tooltip">
+  <div id="ttTitle" class="tt-title"></div>
+  <div id="ttRoute" class="tt-route"></div>
+  <div id="ttDesc" class="tt-desc"></div>
+</div>
+<div id="toastAlert" class="toast-alert"></div>
+
+<script>
+(function () {
+  "use strict";
+
+
+  // =========================================================================
+  // 0. DARK / LIGHT MODE TOGGLE (WITH LOCALSTORAGE)
+  // =========================================================================
+  const themeToggleBtn = document.getElementById("themeToggleBtn");
+  const themeIcon = document.getElementById("themeIcon");
+  const themeLabel = document.getElementById("themeLabel");
+
+  function applyTheme(isLight) {
+    document.body.classList.toggle("light-theme", isLight);
+    if (isLight) {
+      themeIcon.innerHTML = "&#9728;";
+      themeLabel.textContent = "โหมดสว่าง";
+    } else {
+      themeIcon.innerHTML = "&#9790;";
+      themeLabel.textContent = "โหมดมืด";
+    }
+  }
+
+  let savedLight = false;
+  try {
+    savedLight = localStorage.getItem("canflix_theme") === "light";
+  } catch (e) {}
+  applyTheme(savedLight);
+
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      const nextLight = !document.body.classList.contains("light-theme");
+      applyTheme(nextLight);
+      try {
+        localStorage.setItem("canflix_theme", nextLight ? "light" : "dark");
+      } catch (e) {}
+    });
+  }
+
+  // =========================================================================
+  // 1. NETFLIX NAVBAR SCROLL & MODAL ROUTER
+  // =========================================================================
+  const nfNav = document.getElementById("nfNav");
+  const modalBackdrop = document.getElementById("modalBackdrop");
+  const modalCloseBtn = document.getElementById("modalCloseBtn");
+  const modalKicker = document.getElementById("modalKicker");
+  const modalHeading = document.getElementById("modalHeading");
+  const modalSections = document.querySelectorAll(".modal-section");
+  const navButtons = document.querySelectorAll(".nf-menu button");
+
+  const MODAL_META = {
+    "modal-arch":    { kicker: "FIGURE 1 // SYSTEM TOPOLOGY", title: "สถาปัตยกรรมระบบและการไหลของข้อมูล (System Architecture)" },
+    "modal-sim":     { kicker: "FIGURE 2 // INTERACTIVE BENCHTOP (READ-ONLY)", title: "วงจรจำลองระบบ CAN Bus รถยนต์ (Interactive Circuit Simulator)" },
+    "modal-guide":   { kicker: "VERIFICATION MATRIX // 9 SCENARIOS", title: "คู่มือทดสอบการจำลองครบทั้ง 9 กรณี (Test Walkthrough)" },
+    "modal-dbc":     { kicker: "ISO 11898 // CAN 2.0A 500 KBPS STANDARD ID", title: "ตารางโปรโตคอล CAN Bus (DBC Specification)" },
+    "modal-code":    { kicker: "FIRMWARE & BRIDGE // 4 FULL FILES", title: "คลังซอร์สโค้ดฉบับเต็ม (Source Code Explorer)" },
+    "modal-gallery": { kicker: "PHYSICAL BENCHTOP // REAL PROTOTYPE", title: "แกลเลอรีภาพถ่ายชิ้นงานจริง (Hardware & Demo Gallery)" },
+    "modal-roadmap": { kicker: "NEXT PHASE // PLANNED EXPANSION", title: "แผนการพัฒนาต่อในอนาคต (Future Roadmap)" }
+  };
+
+  window.addEventListener("scroll", () => {
+    nfNav.classList.toggle("scrolled", window.scrollY > 25);
+  });
+
+  function openModal(modalId, codeTabId) {
+    const meta = MODAL_META[modalId];
+    if (!meta) return;
+    modalKicker.textContent = meta.kicker;
+    modalHeading.textContent = meta.title;
+    modalSections.forEach(sec => sec.classList.toggle("active", sec.id === modalId));
+    modalBackdrop.classList.add("open");
+    modalBackdrop.setAttribute("aria-hidden", "false");
+    modalBackdrop.scrollTop = 0;
+    document.body.classList.add("modal-open");
+
+    navButtons.forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-open-modal") === modalId);
+    });
+
+    if (modalId === "modal-code" && codeTabId) {
+      selectCodeTab(codeTabId);
+    }
+  }
+
+  function closeModal() {
+    modalBackdrop.classList.remove("open");
+    modalBackdrop.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("modal-open");
+    navButtons.forEach(btn => {
+      btn.classList.toggle("active", btn.getAttribute("data-nav") === "home");
+    });
+  }
+
+  document.querySelectorAll("[data-open-modal]").forEach(trigger => {
+    trigger.addEventListener("click", () => {
+      const modalId = trigger.getAttribute("data-open-modal");
+      const tabId = trigger.getAttribute("data-code-tab");
+      openModal(modalId, tabId);
+    });
+  });
+
+  document.querySelectorAll('[data-nav="home"], #navLogo').forEach(btn => {
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeModal();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+
+  modalCloseBtn.addEventListener("click", closeModal);
+  modalBackdrop.addEventListener("click", (e) => {
+    if (e.target === modalBackdrop) closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && modalBackdrop.classList.contains("open")) closeModal();
+  });
+
+  // =========================================================================
+  // 2. SOURCE CODE EXPLORER TABS & COPY
+  // =========================================================================
+  const codeTabs = document.querySelectorAll(".code-tab");
+  const codePanels = document.querySelectorAll(".code-panel");
+
+  function selectCodeTab(targetId) {
+    codeTabs.forEach(t => t.classList.toggle("active", t.getAttribute("data-code-tab") === targetId));
+    codePanels.forEach(p => p.classList.toggle("active", p.id === targetId));
+  }
+
+  codeTabs.forEach(tab => {
+    tab.addEventListener("click", () => selectCodeTab(tab.getAttribute("data-code-tab")));
+  });
+
+  document.querySelectorAll(".btn-copy-code").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const codeEl = document.getElementById(btn.getAttribute("data-target"));
+      if (!codeEl) return;
+      const text = codeEl.textContent || "";
+      function onCopied() {
+        const orig = btn.textContent;
+        btn.textContent = "คัดลอกแล้ว!";
+        btn.classList.add("btn-active-green");
+        setTimeout(() => { btn.textContent = orig; btn.classList.remove("btn-active-green"); }, 1500);
+      }
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(onCopied).catch(() => fallbackCopy(text, onCopied));
+      } else {
+        fallbackCopy(text, onCopied);
+      }
+    });
+  });
+
+  function fallbackCopy(text, cb) {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); cb(); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  // =========================================================================
+  // 3. INTERACTIVE CIRCUIT SIMULATOR ENGINE (EXACT ARDUINO LOGIC)
+  // =========================================================================
+  const MAX_SPEED_D = 360, MAX_SPEED_R = 20;
+  const ACCEL = 30, COAST = 10, BRAKE = 60, BRAKE_POINT = -20, BLINK_MS = 400;
+  const GEAR_P = 0, GEAR_R = 1, GEAR_N = 2, GEAR_D = 3;
+  const GEAR_NAMES = ["P", "R", "N", "D"];
+  const BTN_NAMES = ["A", "B", "X", "Y", "LB", "RB", "ENGINE BTN", "SELECT"];
+  const PAD_NAMES = ["D-PAD UP", "D-PAD DOWN", "D-PAD LEFT", "D-PAD RIGHT"];
+  const LIGHT_NAMES = ["LEFT SIGNAL", "RIGHT SIGNAL", "REVERSE", "BRAKE LIGHT", "HAZARD"];
+  const DOOR_NAMES = ["LEFT DOOR", "RIGHT DOOR", "HOOD", "TRUNK"];
+  const FRAME_NAMES = ["DRIVER", "VEHICLE", "LIGHTS", "DOORS"];
+  const FRAME_LENS = [6, 5, 1, 1];
+
+  const sim = {
+    running: false, selfTestIndex: -1, selfTestTimers: [], page: 0,
+    faultCanLoss: false, faultPcDisc: false,
+    rawThrottle: 0, brakeHold: false, steer: 0, unoCounter: 0, lastPcInputMs: 0,
+    gear: GEAR_P, engineOn: false, speedKmh: 0,
+    leftOn: false, rightOn: false, hazardOn: false, blinkStartMs: 0,
+    doors: 0, nanoThrottle: 0, lastCan0x100Ms: 0, lastCan0x101Ms: 0, gotCar: false,
+    needle: 0, lastDisplayDataMs: 0, gotDisplayData: false,
+    dispSpeed: 0, dispGear: 0, dispEngine: 0, dispLights: 0, dispDoors: 0, dispAlive: 0, dispThrottle: 0,
+    frames: [0, 1, 2, 3].map(() => ({ len: 0, data: [0,0,0,0,0,0,0,0], changed: [0,0,0,0,0,0,0,0], time: 0 })),
+    ev: [
+      { name: "-", id: 0, index: 0, value: 0, bit: -1, isSigned: false },
+      { name: "-", id: 0, index: 0, value: 0, bit: -1, isSigned: false }
+    ],
+    pendingBtnMask: 0, pendingDpadMask: 0, tick50Count: 0
+  };
+
+  const el = {
+    btnSimToggle: document.getElementById("btnSimToggle"),
+    simStatusPill: document.getElementById("simStatusPill"),
+    simStatusText: document.getElementById("simStatusText"),
+    btnSwitchPage: document.getElementById("btnSwitchPage"),
+    btnFaultCan: document.getElementById("btnFaultCan"),
+    btnFaultPc: document.getElementById("btnFaultPc"),
+    btnEngine: document.getElementById("btnEngine"),
+    btnBrakeHold: document.getElementById("btnBrakeHold"),
+    btnGearP: document.getElementById("btnGearP"),
+    btnGearR: document.getElementById("btnGearR"),
+    btnGearN: document.getElementById("btnGearN"),
+    btnGearD: document.getElementById("btnGearD"),
+    gearReadout: document.getElementById("gearReadout"),
+    pedalSlider: document.getElementById("pedalSlider"),
+    pedalReadout: document.getElementById("pedalReadout"),
+    btnPedalZero: document.getElementById("btnPedalZero"),
+    btnFullThrottle: document.getElementById("btnFullThrottle"),
+    btnSigLeft: document.getElementById("btnSigLeft"),
+    btnSigRight: document.getElementById("btnSigRight"),
+    btnHazard: document.getElementById("btnHazard"),
+    btnDoorL: document.getElementById("btnDoorL"),
+    btnDoorR: document.getElementById("btnDoorR"),
+    btnHood: document.getElementById("btnHood"),
+    btnTrunk: document.getElementById("btnTrunk"),
+    speedReadout: document.getElementById("speedReadout"),
+    serialConsole: document.getElementById("serialConsole"),
+    btnClearLog: document.getElementById("btnClearLog"),
+    toastAlert: document.getElementById("toastAlert"),
+    unoPwrLed: document.getElementById("unoPwrLed"),
+    nanoPwrLed: document.getElementById("nanoPwrLed"),
+    blueButtonGroup: document.getElementById("blueButtonGroup"),
+    blueBtnCap: document.getElementById("blueBtnCap"),
+    pulseCanH: document.getElementById("pulseCanH"),
+    pulseCanL: document.getElementById("pulseCanL"),
+    ledD4: document.getElementById("ledD4"),
+    ledD5: document.getElementById("ledD5"),
+    ledD6: document.getElementById("ledD6"),
+    ledD7: document.getElementById("ledD7"),
+    cydScreenBezel: document.getElementById("cydScreenBezel"),
+    cydCanvas: document.getElementById("cydCanvas"),
+    cydPageLabel: document.getElementById("cydPageLabel"),
+    tooltip: document.getElementById("circuitTooltip"),
+    ttTitle: document.getElementById("ttTitle"),
+    ttRoute: document.getElementById("ttRoute"),
+    ttDesc: document.getElementById("ttDesc")
+  };
+
+  const ctx = el.cydCanvas.getContext("2d");
+  let toastTimer = null;
+
+  function logSerial(msg, level = "") {
+    const line = document.createElement("div");
+    line.className = "log-line" + (level ? " " + level : "");
+    line.textContent = `[${new Date().toTimeString().slice(0, 8)}] ${msg}`;
+    el.serialConsole.appendChild(line);
+    while (el.serialConsole.children.length > 60) el.serialConsole.removeChild(el.serialConsole.firstChild);
+    el.serialConsole.scrollTop = el.serialConsole.scrollHeight;
+  }
+
+  function showToast(msg) {
+    el.toastAlert.textContent = msg;
+    el.toastAlert.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.toastAlert.classList.remove("show"), 2400);
+  }
+
+  function effectiveDriverThrottle() {
+    if (sim.faultPcDisc) return 0;
+    return sim.brakeHold ? -80 : sim.rawThrottle;
+  }
+
+  function isBraking() { return sim.nanoThrottle <= BRAKE_POINT; }
+
+  function requireRunning() {
+    if (!sim.running) { showToast("กรุณากดปุ่ม 'เริ่มจำลอง (Start Simulation)' ก่อน"); return false; }
+    if (sim.selfTestIndex >= 0) { showToast("กำลังทดสอบหลอดไฟ LED ทีละดวง โปรดรอสักครู่..."); return false; }
+    return true;
+  }
+
+  function toggleEngine() {
+    if (!requireRunning()) return;
+    sim.pendingBtnMask |= (1 << 6);
+    if (sim.faultCanLoss) { logSerial("CAN BUS LOST - คำสั่งสตาร์ตไม่ถึง Nano", "err"); showToast("สาย CAN ขาด: ไม่มีการตอบกลับ"); return; }
+    if (sim.engineOn) {
+      if (sim.speedKmh > 1) { logSerial("!! STOP THE CAR FIRST", "warn"); showToast("!! STOP THE CAR FIRST (ต้องหยุดรถก่อนดับเครื่อง)"); return; }
+      sim.engineOn = false; sim.gear = GEAR_P;
+      logSerial("ENGINE=OFF GEAR=P", "info");
+    } else if (sim.gear === GEAR_P || sim.gear === GEAR_N) {
+      sim.engineOn = true;
+      logSerial("ENGINE=ON (สตาร์ตเครื่องสำเร็จ)", "ok");
+    }
+    updateControlButtons();
+  }
+
+  function changeGear(wanted) {
+    if (!requireRunning()) return;
+    const map = { [GEAR_D]: 0, [GEAR_R]: 1, [GEAR_N]: 2, [GEAR_P]: 3 };
+    sim.pendingBtnMask |= (1 << map[wanted]);
+    if (sim.faultCanLoss || sim.faultPcDisc) { showToast(sim.faultPcDisc ? "NO DATA: คอมหลุด" : "CAN LOST: สาย CAN ขาด"); return; }
+    if (wanted === sim.gear) return;
+    if (wanted !== GEAR_N) {
+      if (!sim.engineOn && wanted !== GEAR_P) { logSerial("!! START ENGINE FIRST", "warn"); showToast("!! START ENGINE FIRST (สตาร์ตเครื่องก่อน)"); return; }
+      if (sim.speedKmh > 1) { logSerial("!! STOP THE CAR FIRST", "warn"); showToast("!! STOP THE CAR FIRST (หยุดรถก่อนเปลี่ยนเกียร์)"); return; }
+    }
+    if (!isBraking()) { logSerial("!! PRESS BRAKE FIRST", "warn"); showToast("!! PRESS BRAKE FIRST (เหยียบเบรกก่อนเปลี่ยนเกียร์)"); return; }
+    sim.gear = wanted;
+    logSerial(`GEAR=${GEAR_NAMES[sim.gear]}`, "info");
+    updateControlButtons();
+  }
+
+  function toggleSignal(isLeft) {
+    if (!requireRunning()) return;
+    sim.pendingBtnMask |= isLeft ? (1 << 4) : (1 << 5);
+    if (sim.faultCanLoss || sim.faultPcDisc) return;
+    const turnOn = isLeft ? !sim.leftOn : !sim.rightOn;
+    sim.leftOn = isLeft && turnOn;
+    sim.rightOn = !isLeft && turnOn;
+    sim.blinkStartMs = performance.now();
+    updateControlButtons();
+  }
+
+  function toggleHazard() {
+    if (!requireRunning()) return;
+    sim.pendingBtnMask |= (1 << 7);
+    if (sim.faultCanLoss || sim.faultPcDisc) return;
+    sim.hazardOn = !sim.hazardOn;
+    sim.blinkStartMs = performance.now();
+    updateControlButtons();
+  }
+
+  function toggleDoor(doorBit, dpadBit) {
+    if (!requireRunning()) return;
+    sim.pendingDpadMask |= (1 << dpadBit);
+    if (sim.faultCanLoss || sim.faultPcDisc) return;
+    const isOpen = (sim.doors & (1 << doorBit)) !== 0;
+    if (!isOpen && sim.speedKmh > 1) { logSerial("!! STOP THE CAR FIRST", "warn"); showToast("!! STOP THE CAR FIRST (เปิดประตูได้ตอนรถจอด)"); return; }
+    sim.doors ^= (1 << doorBit);
+    updateControlButtons();
+  }
+
+  function updatePhysics(dt) {
+    let maxSpeed = 0;
+    if (sim.engineOn && sim.gear === GEAR_D) maxSpeed = MAX_SPEED_D;
+    if (sim.engineOn && sim.gear === GEAR_R) maxSpeed = MAX_SPEED_R;
+    const thr = sim.nanoThrottle;
+    const target = thr > 0 ? (maxSpeed * thr) / 100 : 0;
+    if (thr < 0) sim.speedKmh -= (BRAKE * (-thr) / 100) * dt;
+    else if (sim.speedKmh < target) sim.speedKmh = Math.min(target, sim.speedKmh + (ACCEL * thr / 100) * dt);
+    else sim.speedKmh = Math.max(target, sim.speedKmh - COAST * dt);
+    if (sim.speedKmh < 0) sim.speedKmh = 0;
+  }
+
+  function toSigned8(b) { return b > 127 ? b - 256 : b; }
+  function pedalZone(v) { return v <= -20 ? -1 : v > 0 ? 1 : 0; }
+  function hex2(v) { return (v & 0xFF).toString(16).toUpperCase().padStart(2, "0"); }
+
+  function setEvent(who, name, id, index, value, bit = -1) {
+    const e = sim.ev[who];
+    e.name = name; e.id = id; e.index = index; e.value = value & 0xFF; e.bit = bit;
+    e.isSigned = (id === 0x100 && index < 2);
+  }
+
+  function findEvent(n, o, d) {
+    if (n === 0) {
+      const zone = pedalZone(toSigned8(d[0]));
+      if (zone !== pedalZone(toSigned8(o[0]))) setEvent(0, zone < 0 ? "BRAKE PEDAL" : zone > 0 ? "THROTTLE" : "PEDAL RELEASED", 0x100, 0, d[0]);
+      else if (sim.ev[0].id && sim.ev[0].index === 0) sim.ev[0].value = d[0];
+      for (let i = 0; i < 8; i++) if ((d[2] & ~o[2]) & (1 << i)) setEvent(0, BTN_NAMES[i], 0x100, 2, d[2], i);
+      for (let i = 0; i < 4; i++) if ((d[3] & ~o[3]) & (1 << i)) setEvent(0, PAD_NAMES[i], 0x100, 3, d[3], i);
+    } else if (n === 1) {
+      if (o[3] !== d[3]) setEvent(1, d[3] ? "ENGINE ON" : "ENGINE OFF", 0x101, 3, d[3]);
+      if (o[2] !== d[2]) setEvent(1, `GEAR ${GEAR_NAMES[d[2] & 3]}`, 0x101, 2, d[2]);
+    } else {
+      const count = n === 2 ? 5 : 4;
+      for (let i = 0; i < count; i++) {
+        if (!((o[0] ^ d[0]) & (1 << i))) continue;
+        const on = (d[0] & (1 << i)) !== 0;
+        setEvent(1, `${n === 2 ? LIGHT_NAMES[i] : DOOR_NAMES[i]} ${n === 2 ? (on ? "ON" : "OFF") : (on ? "OPEN" : "CLOSED")}`, 0x100 + n, 0, d[0], i);
+      }
+    }
+  }
+
+  function ingestDisplayFrame(id, bytes, now) {
+    const n = id - 0x100;
+    if (n < 0 || n > 3) return;
+    const f = sim.frames[n];
+    if (f.len) {
+      findEvent(n, f.data, bytes);
+      for (let i = 0; i < bytes.length; i++) if (f.data[i] !== bytes[i]) f.changed[i] = now;
+    }
+    f.len = bytes.length;
+    for (let i = 0; i < bytes.length; i++) f.data[i] = bytes[i];
+    f.time = now;
+  }
+
+  function decodeFrameText(n) {
+    const d = sim.frames[n].data;
+    if (n === 0) return `pedal ${toSigned8(d[0])}  steer ${toSigned8(d[1])}  btn ${hex2(d[2])}  dpad ${d[3].toString(16).toUpperCase()}`;
+    if (n === 1) return `speed ${d[0]*256+d[1]} km/h  gear ${GEAR_NAMES[d[2]&3]}  engine ${d[3]?"ON":"OFF"}`;
+    const count = n === 2 ? 5 : 4, names = n === 2 ? LIGHT_NAMES : DOOR_NAMES, active = [];
+    for (let i = 0; i < count; i++) if (d[0] & (1 << i)) active.push(names[i]);
+    return active.length ? active.join("  ") : (n === 2 ? "all lights off" : "all closed");
+  }
+
+  function step50ms() {
+    if (!sim.running || sim.selfTestIndex >= 0) return;
+    const now = performance.now();
+    sim.tick50Count++;
+    if (!sim.faultPcDisc) sim.lastPcInputMs = now;
+    const pcLinkOk = (now - sim.lastPcInputMs) < 500;
+    const unoThr = pcLinkOk ? effectiveDriverThrottle() : 0;
+    const unoBtns = pcLinkOk ? sim.pendingBtnMask : 0;
+    const unoDpad = pcLinkOk ? sim.pendingDpadMask : 0;
+    sim.pendingBtnMask = 0; sim.pendingDpadMask = 0;
+
+    const f100 = [unoThr & 0xFF, sim.steer & 0xFF, unoBtns & 0xFF, unoDpad & 0xFF, pcLinkOk ? 1 : 0, (sim.unoCounter++) & 0xFF];
+    if (!sim.faultCanLoss) { sim.lastCan0x100Ms = now; sim.nanoThrottle = unoThr; }
+    else if (now - sim.lastCan0x100Ms >= 500) sim.nanoThrottle = 0;
+
+    updatePhysics(0.05);
+    const speedInt = Math.round(sim.speedKmh);
+    const revOn = sim.engineOn && sim.gear === GEAR_R;
+    const lightsByte = (sim.leftOn?1:0) | (sim.rightOn?2:0) | (revOn?4:0) | (isBraking()?8:0) | (sim.hazardOn?16:0);
+    const f101 = [(speedInt >> 8) & 0xFF, speedInt & 0xFF, sim.gear, sim.engineOn ? 1 : 0, 0];
+    const f102 = [lightsByte], f103 = [sim.doors];
+
+    if (sim.tick50Count % 2 === 0 && !sim.faultCanLoss) { sim.lastCan0x101Ms = now; sim.gotCar = true; }
+    const canAlive = sim.gotCar && (now - sim.lastCan0x101Ms < 500);
+
+    if (!sim.faultPcDisc) {
+      sim.lastDisplayDataMs = now; sim.gotDisplayData = true;
+      sim.dispSpeed = speedInt; sim.dispGear = sim.gear; sim.dispEngine = sim.engineOn ? 1 : 0;
+      sim.dispLights = lightsByte; sim.dispDoors = sim.doors; sim.dispAlive = canAlive ? 1 : 0; sim.dispThrottle = unoThr;
+      ingestDisplayFrame(0x100, f100, now);
+      if (sim.tick50Count % 2 === 0 && !sim.faultCanLoss) {
+        ingestDisplayFrame(0x101, f101, now);
+        ingestDisplayFrame(0x102, f102, now);
+        ingestDisplayFrame(0x103, f103, now);
+      }
+    }
+    el.speedReadout.textContent = `${speedInt} km/h`;
+    el.gearReadout.textContent = `เกียร์: ${GEAR_NAMES[sim.gear]}`;
+  }
+
+  function setLedVisual(node, isOn, onColor, offColor, glow) {
+    node.setAttribute("fill", isOn ? onColor : offColor);
+    node.setAttribute("filter", isOn ? glow : "none");
+  }
+
+  function updateHardwareVisuals(now) {
+    const pwrColor = sim.running ? "#22c55e" : "#14532d";
+    const pwrFilter = sim.running ? "url(#glowGreen)" : "none";
+    el.unoPwrLed.setAttribute("fill", pwrColor); el.unoPwrLed.setAttribute("filter", pwrFilter);
+    el.nanoPwrLed.setAttribute("fill", pwrColor); el.nanoPwrLed.setAttribute("filter", pwrFilter);
+
+    const busActive = sim.running && sim.selfTestIndex < 0 && !sim.faultCanLoss;
+    el.pulseCanH.classList.toggle("active", busActive);
+    el.pulseCanL.classList.toggle("active", busActive);
+
+    let d4 = false, d5 = false, d6 = false, d7 = false;
+    if (sim.running) {
+      if (sim.selfTestIndex >= 0) {
+        d4 = sim.selfTestIndex === 0; d5 = sim.selfTestIndex === 1;
+        d6 = sim.selfTestIndex === 2; d7 = sim.selfTestIndex === 3;
+      } else {
+        const blink = Math.floor((now - sim.blinkStartMs) / BLINK_MS) % 2 === 0;
+        const tail = isBraking() || (sim.engineOn && sim.gear === GEAR_R);
+        d4 = (sim.hazardOn || sim.leftOn) && blink;
+        d5 = (sim.hazardOn || sim.rightOn) && blink;
+        d6 = tail; d7 = tail;
+      }
+    }
+    setLedVisual(el.ledD4, d4, "#facc15", "#525225", "url(#glowYellow)");
+    setLedVisual(el.ledD5, d5, "#facc15", "#525225", "url(#glowYellow)");
+    setLedVisual(el.ledD6, d6, "#ef4444", "#522525", "url(#glowRed)");
+    setLedVisual(el.ledD7, d7, "#ef4444", "#522525", "url(#glowRed)");
+  }
+
+  // ESP32-2432S028 Canvas Renderer
+  function drawRoundRect(x, y, w, h, r, fill, stroke) {
+    ctx.beginPath(); ctx.roundRect(x, y, w, h, r);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = 1.2; ctx.stroke(); }
+  }
+  function drawArrow(x, y, dir, on) {
+    ctx.fillStyle = on ? "#00ff00" : "#424242";
+    ctx.beginPath(); ctx.moveTo(x + dir * 18, y); ctx.lineTo(x, y - 12); ctx.lineTo(x, y + 12); ctx.closePath(); ctx.fill();
+    ctx.fillRect(dir > 0 ? x - 14 : x, y - 5, 14, 10);
+  }
+  function drawLamp(x, y, w, text, on, color) {
+    if (on) { drawRoundRect(x, y, w, 18, 4, color, null); ctx.fillStyle = "#000"; }
+    else { drawRoundRect(x, y, w, 18, 4, null, "#424242"); ctx.fillStyle = "#7b8794"; }
+    ctx.font = "bold 10px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText(text, x + w / 2, y + 9.5);
+  }
+  function drawArcBand(cx, cy, ri, ro, sDeg, eDeg, color) {
+    const s = sDeg * Math.PI / 180, e = eDeg * Math.PI / 180;
+    ctx.beginPath(); ctx.arc(cx, cy, ro, s, e, false); ctx.arc(cx, cy, ri, e, s, true); ctx.closePath();
+    ctx.fillStyle = color; ctx.fill();
+  }
+
+  function renderDisplay(now) {
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 320, 240);
+    if (!sim.running) {
+      ctx.fillStyle = "#525252"; ctx.font = "bold 14px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("ESP32-2432S028 STANDBY", 160, 108);
+      ctx.fillStyle = "#737373"; ctx.font = "11px sans-serif";
+      ctx.fillText("กดปุ่ม เริ่มจำลอง เพื่อเปิดหน้าจอ", 160, 132);
+      return;
+    }
+    sim.needle += (sim.dispSpeed - sim.needle) * 0.35;
+    if (Math.abs(sim.dispSpeed - sim.needle) < 0.5) sim.needle = sim.dispSpeed;
+    if (sim.page === 0) drawDashboardPage(now); else drawMonitorPage(now);
+  }
+
+  function drawDashboardPage(now) {
+    const linkPC = sim.gotDisplayData && (now - sim.lastDisplayDataMs < 1000);
+    const ok = linkPC && sim.dispAlive === 1;
+    const blink = Math.floor(now / 400) % 2 === 0;
+    const hazard = (sim.dispLights & 16) !== 0;
+
+    drawArrow(24, 20, -1, ok && blink && (hazard || (sim.dispLights & 1)));
+    drawArrow(296, 20, 1, ok && blink && (hazard || (sim.dispLights & 2)));
+    drawLamp(58, 11, 64, "ENGINE", ok && sim.dispEngine === 1, "#22c55e");
+    drawLamp(128, 11, 64, "BRAKE", ok && (sim.dispLights & 8) !== 0, "#ef4444");
+    drawLamp(198, 11, 64, "HAZARD", ok && hazard, "#facc15");
+
+    const cx = 108, cy = 142;
+    const arcColor = sim.needle < 120 ? "#00ffff" : sim.needle < 240 ? "#ff9800" : "#ff2222";
+    drawArcBand(cx, cy, 84, 96, 135, 405, "#424242");
+    if (ok && sim.needle >= 1) drawArcBand(cx, cy, 84, 96, 135, 135 + sim.needle * 270 / MAX_SPEED_D, arcColor);
+
+    ctx.strokeStyle = "#cbd5e1"; ctx.fillStyle = "#cbd5e1"; ctx.lineWidth = 1.2;
+    ctx.font = "9px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    for (let s = 0; s <= MAX_SPEED_D; s += 60) {
+      const rad = (135 + s * 270 / MAX_SPEED_D) * Math.PI / 180;
+      ctx.beginPath(); ctx.moveTo(cx + Math.cos(rad)*76, cy + Math.sin(rad)*76);
+      ctx.lineTo(cx + Math.cos(rad)*82, cy + Math.sin(rad)*82); ctx.stroke();
+      ctx.fillText(String(s), cx + Math.cos(rad)*64, cy + Math.sin(rad)*64);
+    }
+
+    ctx.font = "bold 40px monospace"; ctx.fillStyle = ok ? "#fff" : "#424242";
+    ctx.fillText(ok ? String(sim.dispSpeed) : "---", cx, cy);
+    ctx.font = "12px monospace"; ctx.fillStyle = "#cbd5e1"; ctx.fillText("km/h", cx, cy + 34);
+
+    ctx.font = "bold 18px monospace";
+    for (let i = 0; i < 4; i++) {
+      const gx = 226 + i * 25, on = ok && i === sim.dispGear;
+      if (on) drawRoundRect(gx - 12, 42, 24, 28, 4, i === 1 ? "#ef4444" : "#00ffff", null);
+      ctx.fillStyle = on ? "#000" : "#7b8794"; ctx.fillText(GEAR_NAMES[i], gx, 57);
+    }
+
+    const x = 243, y = 92, w = 42, h = 96;
+    const leftSig = ok && blink && (hazard || (sim.dispLights & 1));
+    const rightSig = ok && blink && (hazard || (sim.dispLights & 2));
+    const tailOn = ok && (sim.dispLights & (4 | 8)) !== 0;
+    drawRoundRect(x, y, w, h, 9, "#848b94", null);
+    drawRoundRect(x+5, y+26, w-10, 14, 3, "#38414e", null);
+    drawRoundRect(x+5, y+66, w-10, 10, 3, "#38414e", null);
+    ctx.fillStyle = leftSig ? "#facc15" : "#424242"; ctx.fillRect(x+1, y+7, 7, 5); ctx.fillRect(x+1, y+h-11, 7, 5);
+    ctx.fillStyle = rightSig ? "#facc15" : "#424242"; ctx.fillRect(x+w-8, y+7, 7, 5); ctx.fillRect(x+w-8, y+h-11, 7, 5);
+    ctx.fillStyle = tailOn ? "#ef4444" : "#424242"; ctx.fillRect(x+10, y+h-6, 22, 4);
+
+    if (ok) {
+      ctx.fillStyle = "#ef4444";
+      if (sim.dispDoors & 1) { ctx.beginPath(); ctx.moveTo(x, y+36); ctx.lineTo(x, y+42); ctx.lineTo(x-20, y+58); ctx.closePath(); ctx.fill(); }
+      if (sim.dispDoors & 2) { ctx.beginPath(); ctx.moveTo(x+w-1, y+36); ctx.lineTo(x+w-1, y+42); ctx.lineTo(x+w+19, y+58); ctx.closePath(); ctx.fill(); }
+      if (sim.dispDoors & 4) drawRoundRect(x+5, y+5, w-10, 18, 3, "#ef4444", null);
+      if (sim.dispDoors & 8) drawRoundRect(x+5, y+78, w-10, 11, 3, "#ef4444", null);
+    }
+
+    ctx.strokeStyle = "#424242"; ctx.lineWidth = 1; ctx.strokeRect(60, 218, 96, 10);
+    if (ok && sim.dispThrottle > 0) { ctx.fillStyle = "#22c55e"; ctx.fillRect(61, 219, Math.round(sim.dispThrottle*94/100), 8); }
+
+    let msg = "CAN OK", color = "#22c55e";
+    if (!linkPC) { msg = "NO DATA"; color = "#ef4444"; }
+    else if (sim.dispAlive === 0) { msg = "CAN LOST"; color = "#ef4444"; }
+    else if (sim.dispDoors) { msg = "DOOR OPEN"; color = "#f97316"; }
+    ctx.font = "bold 12px monospace"; ctx.fillStyle = color; ctx.textAlign = "center"; ctx.fillText(msg, 264, 216);
+  }
+
+  function drawMonitorPage(now) {
+    const linkPC = sim.gotDisplayData && (now - sim.lastDisplayDataMs < 1000);
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.font = "bold 12px monospace"; ctx.fillStyle = "#fff"; ctx.fillText("CAN MONITOR", 4, 3);
+    ctx.fillStyle = (!linkPC || sim.dispAlive === 0) ? "#ef4444" : "#22c55e";
+    ctx.fillText(!linkPC ? "NO DATA" : sim.dispAlive === 0 ? "CAN LOST" : "CAN OK", 256, 3);
+
+    for (let n = 0; n < 4; n++) {
+      const f = sim.frames[n], y = 21 + n * 32;
+      const live = f.len > 0 && (now - f.time < 1000);
+      const c = !live ? "#475569" : n === 0 ? "#00ffff" : "#fb923c";
+      ctx.strokeStyle = "#334155"; ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(320, y); ctx.stroke();
+      ctx.font = "bold 12px monospace"; ctx.fillStyle = c; ctx.fillText((0x100 + n).toString(16).toUpperCase(), 4, y + 4);
+      ctx.font = "9px monospace"; ctx.fillText(FRAME_NAMES[n], 34, y + 6); ctx.fillText(`[${f.len || FRAME_LENS[n]}]`, 80, y + 6);
+      ctx.font = "bold 12px monospace";
+      for (let i = 0; i < f.len; i++) {
+        const isCounter = (n === 0 && i === 5);
+        const hot = !isCounter && f.changed[i] && (now - f.changed[i] < 800);
+        if (hot) { ctx.fillStyle = "#facc15"; ctx.fillRect(106 + i * 26, y + 3, 22, 15); }
+        ctx.fillStyle = hot ? "#000" : (isCounter || !live ? "#7b8794" : "#fff");
+        ctx.fillText(hex2(f.data[i]), 109 + i * 26, y + 4);
+      }
+      if (f.len) { ctx.font = "9px monospace"; ctx.fillStyle = "#cbd5e1"; ctx.fillText(decodeFrameText(n), 34, y + 20); }
+    }
+    drawEventBox(0, 2); drawEventBox(1, 163);
+  }
+
+  function drawEventBox(who, x) {
+    const e = sim.ev[who], c = who === 0 ? "#00ffff" : "#fb923c";
+    drawRoundRect(x, 150, 155, 88, 4, null, c);
+    ctx.textAlign = "left"; ctx.textBaseline = "top";
+    ctx.font = "bold 8.5px monospace"; ctx.fillStyle = c; ctx.fillText(who === 0 ? "UNO SENDS" : "NANO REPLIES", x + 7, 155);
+    ctx.font = "bold 11px monospace"; ctx.fillStyle = "#fff"; ctx.fillText(e.name, x + 7, 167);
+    if (!e.id) return;
+    ctx.font = "10px monospace"; ctx.fillStyle = "#cbd5e1"; ctx.fillText(`ID ${e.id.toString(16).toUpperCase()}  byte ${e.index}`, x + 7, 183);
+    ctx.fillStyle = "#facc15"; ctx.fillText(`HEX ${hex2(e.value)}  DEC ${e.isSigned ? toSigned8(e.value) : e.value}`, x + 7, 198);
+    ctx.font = "bold 11px monospace";
+    for (let i = 7; i >= 0; i--) {
+      const bx = x + 7 + (7 - i) * 11 + (i < 4 ? 6 : 0), bitVal = (e.value & (1 << i)) ? 1 : 0;
+      ctx.fillStyle = i === e.bit ? "#22c55e" : bitVal ? "#fff" : "#64748b";
+      ctx.fillText(String(bitVal), bx, 216);
+    }
+    if (e.bit >= 0) { ctx.font = "bold 9px monospace"; ctx.fillStyle = "#22c55e"; ctx.fillText(`bit ${e.bit}`, x + 114, 218); }
+  }
+
+  function updateControlButtons() {
+    el.btnEngine.classList.toggle("btn-active-green", sim.engineOn);
+    el.btnBrakeHold.classList.toggle("btn-active-red", sim.brakeHold);
+    el.btnGearP.classList.toggle("btn-active-cyan", sim.gear === GEAR_P);
+    el.btnGearR.classList.toggle("btn-active-red", sim.gear === GEAR_R);
+    el.btnGearN.classList.toggle("btn-active-cyan", sim.gear === GEAR_N);
+    el.btnGearD.classList.toggle("btn-active-cyan", sim.gear === GEAR_D);
+    el.btnSigLeft.classList.toggle("btn-active-amber", sim.leftOn);
+    el.btnSigRight.classList.toggle("btn-active-amber", sim.rightOn);
+    el.btnHazard.classList.toggle("btn-active-amber", sim.hazardOn);
+    el.btnDoorL.classList.toggle("btn-active-red", (sim.doors & 1) !== 0);
+    el.btnDoorR.classList.toggle("btn-active-red", (sim.doors & 2) !== 0);
+    el.btnHood.classList.toggle("btn-active-red", (sim.doors & 4) !== 0);
+    el.btnTrunk.classList.toggle("btn-active-red", (sim.doors & 8) !== 0);
+    el.btnFaultCan.classList.toggle("btn-active-red", sim.faultCanLoss);
+    el.btnFaultPc.classList.toggle("btn-active-red", sim.faultPcDisc);
+    el.cydPageLabel.textContent = sim.page === 0 ? "หน้า 1/2: หน้าปัดรถ" : "หน้า 2/2: CAN Monitor";
+    const eff = effectiveDriverThrottle();
+    el.pedalReadout.textContent = `${eff > 0 ? "+" : ""}${eff}% (${eff <= BRAKE_POINT ? "เบรก" : eff > 0 ? "เร่ง" : "ปล่อยไหล"})`;
+  }
+
+  function startSimulation() {
+    sim.running = true; sim.selfTestIndex = 0; sim.faultCanLoss = false; sim.faultPcDisc = false;
+    sim.gear = GEAR_P; sim.engineOn = false; sim.speedKmh = 0; sim.needle = 0;
+    sim.leftOn = false; sim.rightOn = false; sim.hazardOn = false; sim.doors = 0;
+    sim.brakeHold = false; sim.rawThrottle = 0; el.pedalSlider.value = "0";
+    sim.gotCar = false; sim.gotDisplayData = false;
+    sim.frames.forEach(f => { f.len = 0; f.time = 0; f.changed.fill(0); });
+    sim.ev[0] = { name: "-", id: 0, index: 0, value: 0, bit: -1, isSigned: false };
+    sim.ev[1] = { name: "-", id: 0, index: 0, value: 0, bit: -1, isSigned: false };
+
+    el.btnSimToggle.innerHTML = "&#9632; หยุดจำลอง (Stop)";
+    el.btnSimToggle.classList.remove("btn-start"); el.btnSimToggle.classList.add("btn-stop");
+    el.simStatusPill.className = "sim-status-pill selftest";
+    el.simStatusText.textContent = "กำลังทดสอบ LED (D4→D7)";
+    logSerial("กำลังจ่ายไฟ Uno (COM8), Nano (COM9) และจอ ESP32...", "info");
+    logSerial("Nano setup(): ทดสอบหลอดไฟ LED D4 -> D5 -> D6 -> D7...", "info");
+
+    sim.selfTestTimers.forEach(clearTimeout);
+    sim.selfTestTimers = [
+      setTimeout(() => { sim.selfTestIndex = 1; }, 500),
+      setTimeout(() => { sim.selfTestIndex = 2; }, 1000),
+      setTimeout(() => { sim.selfTestIndex = 3; }, 1500),
+      setTimeout(() => {
+        sim.selfTestIndex = -1;
+        const now = performance.now();
+        sim.lastPcInputMs = now; sim.lastCan0x100Ms = now; sim.lastCan0x101Ms = now; sim.lastDisplayDataMs = now;
+        el.simStatusPill.className = "sim-status-pill running";
+        el.simStatusText.textContent = "กำลังทำงาน (500 kbps)";
+        logSerial("MCP2515 CAN 500 kbps OK | VEHICLE CONTROL READY", "ok");
+      }, 2000)
+    ];
+    updateControlButtons();
+  }
+
+  function stopSimulation() {
+    sim.selfTestTimers.forEach(clearTimeout); sim.selfTestTimers = [];
+    sim.running = false; sim.selfTestIndex = -1; sim.speedKmh = 0; sim.needle = 0;
+    sim.engineOn = false; sim.faultCanLoss = false; sim.faultPcDisc = false;
+    sim.brakeHold = false; sim.rawThrottle = 0; el.pedalSlider.value = "0";
+    el.btnSimToggle.innerHTML = "&#9654; เริ่มจำลอง (Start Simulation)";
+    el.btnSimToggle.classList.remove("btn-stop"); el.btnSimToggle.classList.add("btn-start");
+    el.simStatusPill.className = "sim-status-pill"; el.simStatusText.textContent = "หยุดทำงาน";
+    el.speedReadout.textContent = "0 km/h";
+    logSerial("หยุดการจำลองแล้ว", "info");
+    updateControlButtons();
+  }
+
+  el.btnSimToggle.addEventListener("click", () => sim.running ? stopSimulation() : startSimulation());
+  function switchDisplayPage() { sim.page = 1 - sim.page; updateControlButtons(); logSerial(`สลับหน้าจอ: ${sim.page === 0 ? "Dashboard" : "CAN Monitor"}`, "info"); }
+  el.btnSwitchPage.addEventListener("click", switchDisplayPage);
+  el.cydScreenBezel.addEventListener("click", switchDisplayPage);
+  el.btnFaultCan.addEventListener("click", () => {
+    if (!requireRunning()) return;
+    sim.faultCanLoss = !sim.faultCanLoss;
+    logSerial(sim.faultCanLoss ? "จำลองเหตุขัดข้อง: สาย CAN ขาด (Watchdog 500 ms)" : "เชื่อมต่อสาย CAN กลับมาปกติ", sim.faultCanLoss ? "err" : "ok");
+    if (sim.faultCanLoss) showToast("จำลองสาย CAN ขาด (CAN LOST)");
+    updateControlButtons();
+  });
+  el.btnFaultPc.addEventListener("click", () => {
+    if (!requireRunning()) return;
+    sim.faultPcDisc = !sim.faultPcDisc;
+    logSerial(sim.faultPcDisc ? "จำลองเหตุขัดข้อง: คอมหลุด (NO DATA)" : "เชื่อมต่อคอมกลับมาปกติ", sim.faultPcDisc ? "err" : "ok");
+    if (sim.faultPcDisc) showToast("จำลองคอมหลุด (NO DATA)");
+    updateControlButtons();
+  });
+
+  el.btnEngine.addEventListener("click", toggleEngine);
+  el.blueButtonGroup.addEventListener("click", () => {
+    el.blueBtnCap.setAttribute("r", "18");
+    setTimeout(() => el.blueBtnCap.setAttribute("r", "20"), 140);
+    toggleEngine();
+  });
+  el.btnBrakeHold.addEventListener("click", () => {
+    if (!requireRunning()) return;
+    sim.brakeHold = !sim.brakeHold;
+    sim.rawThrottle = sim.brakeHold ? -80 : 0;
+    el.pedalSlider.value = String(sim.rawThrottle);
+    updateControlButtons();
+  });
+  el.btnGearP.addEventListener("click", () => changeGear(GEAR_P));
+  el.btnGearR.addEventListener("click", () => changeGear(GEAR_R));
+  el.btnGearN.addEventListener("click", () => changeGear(GEAR_N));
+  el.btnGearD.addEventListener("click", () => changeGear(GEAR_D));
+  el.pedalSlider.addEventListener("input", (e) => { sim.brakeHold = false; sim.rawThrottle = parseInt(e.target.value, 10) || 0; updateControlButtons(); });
+  el.btnPedalZero.addEventListener("click", () => { sim.brakeHold = false; sim.rawThrottle = 0; el.pedalSlider.value = "0"; updateControlButtons(); });
+  el.btnFullThrottle.addEventListener("click", () => { if (!requireRunning()) return; sim.brakeHold = false; sim.rawThrottle = 100; el.pedalSlider.value = "100"; updateControlButtons(); });
+  el.btnSigLeft.addEventListener("click", () => toggleSignal(true));
+  el.btnSigRight.addEventListener("click", () => toggleSignal(false));
+  el.btnHazard.addEventListener("click", toggleHazard);
+  el.btnDoorL.addEventListener("click", () => toggleDoor(0, 2));
+  el.btnDoorR.addEventListener("click", () => toggleDoor(1, 3));
+  el.btnHood.addEventListener("click", () => toggleDoor(2, 0));
+  el.btnTrunk.addEventListener("click", () => toggleDoor(3, 1));
+  el.btnClearLog.addEventListener("click", () => { el.serialConsole.innerHTML = ""; });
+
+  // Circuit Tooltips
+  document.querySelectorAll(".hoverable").forEach(node => {
+    node.addEventListener("mouseenter", () => {
+      el.ttTitle.textContent = node.getAttribute("data-title") || "";
+      el.ttRoute.textContent = node.getAttribute("data-route") || "";
+      el.ttDesc.textContent = node.getAttribute("data-desc") || "";
+      el.tooltip.classList.add("visible");
+    });
+    node.addEventListener("mousemove", (e) => {
+      const pad = 14, rect = el.tooltip.getBoundingClientRect();
+      let left = e.clientX + pad, top = e.clientY + pad;
+      if (left + rect.width > window.innerWidth - 10) left = e.clientX - rect.width - pad;
+      if (top + rect.height > window.innerHeight - 10) top = e.clientY - rect.height - pad;
+      el.tooltip.style.left = `${left}px`; el.tooltip.style.top = `${top}px`;
+    });
+    node.addEventListener("mouseleave", () => el.tooltip.classList.remove("visible"));
+  });
+
+  setInterval(step50ms, 50);
+  function animLoop(now) {
+    updateHardwareVisuals(now);
+    renderDisplay(now);
+    requestAnimationFrame(animLoop);
+  }
+  requestAnimationFrame(animLoop);
+  updateControlButtons();
+})();
+</script>
+</body>
+</html>
